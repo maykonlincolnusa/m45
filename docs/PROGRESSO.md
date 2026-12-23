@@ -8,13 +8,13 @@
 | 3. Estoque | Concluída | 2026-12-23 |
 | 4. Pedidos | Concluída | 2026-12-23 |
 | 5. Auditoria e BFF | Concluída | 2026-12-23 |
-| 6. Painel e cena completa | Em andamento: painel com as 7 telas no ar; falta a cena completa no navegador | 2026-12-23 |
+| 6. Painel e cena completa | Concluída | 2026-12-23 |
 | 7. Endurecimento e README | Não iniciada | |
 | 8. Nuvem portável (Kubernetes + Terraform: Azure, AWS, Google Cloud, Oracle Cloud) | Planejada ([0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md)); nenhum recurso em nuvem criado | |
 
 Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-seguranca.md)): ativa desde 2026-12-23, entre as Etapas 4 e 5, e cresce a cada etapa.
 
-## Etapa 6, parte 1: painel
+## Etapa 6: painel e cena completa
 
 ### Feito
 
@@ -45,9 +45,41 @@ Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-s
   - a faixa de demonstração está na página;
   - cabeçalhos de segurança em 5 caminhos.
 
-### Pendências
+- **Aceite 1, a cena completa num navegador de verdade** ([`tests/e2e/test_scene.py`](../tests/e2e/test_scene.py), com `scripts/demo.sh`):
+  - um Chromium sem janela, num contêiner sem root, com sistema de arquivos somente leitura e limite de 736 MiB;
+  - o navegador usa os mesmos endereços de uma pessoa nesta máquina (`localhost:3000`, `4000` e `8180`), e nada é relaxado para o teste;
+  - a política de segurança (CSP) do painel vale como está: script ou estilo recusado, ou erro na página, reprova a cena;
+  - passos: preparo do galpão, login do gestor no Keycloak, falha de refrigeração pelo botão do simulador, faixa e excursão na Torre, gráfico da zona, volta ao normal sem liberar lote, logout, login da qualidade, um lote liberado e outro reprovado com justificativa, linha do tempo com as duas decisões e verificação da cadeia;
+  - o passo também entrou no `scripts/test.sh`, depois do aceite 9;
+  - com `--video`, a mesma cena grava a tela com legendas em pt-BR.
 
-- Cena completa no navegador (aceite 1) com `scripts/demo.sh`: um Chromium real faz a cena pelas telas, do login do gestor à verificação da cadeia pela qualidade.
+### Teste: saída real de `scripts/demo.sh` (2026-12-23 15:29)
+
+```text
+[15:27:40] cena completa pelo painel, num navegador de verdade (Chromium em contêiner)
+[15:27:48] preparação: 0 quarentena(s) de testes anteriores liberada(s); galpão normal
+[15:27:49] 1. O gestor acompanha a Torre ao vivo: câmaras, sensores, quarentenas e pedidos.
+[15:27:50] 2. Falha de refrigeração simulada na câmara fria CF-01. A faixa permitida é de 2 a 8 °C.
+[15:28:02] 3. A temperatura passou de 8 °C. A excursão só abre depois de 30 s fora da faixa: um pico curto não dispara nada.
+[15:28:33] 4. Excursão aberta. O estoque coloca em quarentena os lotes da zona e bloqueia os pedidos que usam esses lotes.
+[15:28:33]    12 lote(s) em quarentena e 12 pedido(s) bloqueado(s) pela excursão 37a1656b-491f-4385-934d-f3a58c28ab60
+[15:28:33] O gráfico da zona mostra a faixa permitida (verde) e o período fora da faixa (vermelho).
+[15:28:34] 5. A refrigeração volta. A excursão encerra depois de 30 s dentro da faixa, e nenhum lote é liberado por isso.
+[15:29:23] Excursão encerrada. Os 12 lotes continuam em quarentena: quem decide é a qualidade.
+[15:29:24] 6. A qualidade analisa cada lote com os dados da excursão. Liberar ou reprovar exige justificativa.
+[15:29:25] Um lote liberado e outro reprovado, cada um com justificativa, o nome de quem decidiu e o horário.
+[15:29:26] 7. A linha do tempo da excursão reúne tudo, do sensor à decisão, com quem fez o quê e quando.
+[15:29:26] 8. A trilha de auditoria é encadeada por SHA-256: alterar ou apagar um registro é detectado no registro exato.
+[15:29:26] TORRE · ambiente de demonstração com dados simulados.
+1 passed in 106.70s (0:01:46)
+```
+
+Memória do navegador: pico de 389 MiB de 736, medido com `docker stats` a cada 3 s durante a cena (27 amostras). A conta do orçamento está em [0002](decisoes/0002-orcamento-de-memoria.md).
+
+### Problemas encontrados e corrigidos
+
+1. **Seletor ambíguo na primeira execução.** "Ao vivo" achava o indicador de conexão e também o título "Eventos ao vivo". O teste passou a pedir o texto exato.
+2. **Horário em UTC nos passos.** O contêiner não tinha fuso. O `scripts/demo.sh` passou a usar o fuso da máquina.
 
 ## Etapa 5, parte 2: API do painel (BFF)
 

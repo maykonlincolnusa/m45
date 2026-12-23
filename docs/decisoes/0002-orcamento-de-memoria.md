@@ -57,6 +57,10 @@ Com os 7 testes da trilha de auditoria, o processo único do pytest que roda tod
 
 Com o produtor Kafka, o consumidor dos eventos ao vivo e o cliente OIDC, o `bff` ficou entre 102 e 104 MiB de 128 depois da carga dos testes, com pico de 137 MiB na partida, e voltou a 57 a 58 MiB em repouso. Com 128 MiB, a folga não bastaria para um pico na partida com o heap cheio. O limite subiu para 160 MiB.
 
+### Navegador da cena completa (`scripts/demo.sh`)
+
+O aceite 1 roda num Chromium de verdade, num contêiner iniciado pelo `scripts/demo.sh` (fora do compose), com limite de 736 MiB. Ele roda só com a pilha padrão no ar, sem os profiles `test`, `obs` e `load`. Os contêineres da pilha padrão que ficam no ar somam 2320 MiB de limite, e com o navegador a soma vai a 3056 MiB, abaixo do teto. O pico medido foi de 389 MiB, com `docker stats` a cada 3 s durante a cena inteira (27 amostras, 2026-12-23).
+
 ### Kubernetes do Docker Desktop
 
 Ligado, o Kubernetes do Docker Desktop roda na mesma VM, fora dos limites do compose. Com o nó recém-criado, o plano de controle usava cerca de 430 MiB (`docker stats`, 2026-12-23). Os maiores eram o kube-apiserver (190 MiB), o CoreDNS (74 MiB), o kube-proxy (60 MiB), o controller-manager (45 MiB) e o etcd (34 MiB). Por isso, a pilha do compose e a instalação pelo chart Helm não rodam ao mesmo tempo: a validação no Kubernetes local (Etapa 8) é feita com o compose parado.

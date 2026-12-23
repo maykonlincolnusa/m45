@@ -102,6 +102,9 @@ if [ "$static_only" -eq 0 ]; then
   part2=$?
   [ "$part1" -eq 0 ] && [ "$part2" -eq 0 ]; ok_or_fail $? "quarentena aplicada depois da volta do estoque, sem perda"
 
+  step "aceite 1: cena completa pelo painel, num navegador de verdade (Chromium)"
+  "$ROOT/scripts/demo.sh"; ok_or_fail $? "cena completa no navegador"
+
   step "segurança: nenhum segredo, token ou senha nos logs dos contêineres"
   logs="$(compose logs --no-color --no-log-prefix 2>/dev/null)"
   leaks=0

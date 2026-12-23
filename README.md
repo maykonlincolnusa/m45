@@ -68,7 +68,7 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 | 3 | Estoque (.NET): lotes, saldos, quarentena e baixa por gRPC | Concluída |
 | 4 | Pedidos (.NET): reserva FEFO, separação, bloqueio, reatendimento e saída por gRPC | Concluída |
 | 5 | Auditoria encadeada (Go) e BFF (Fastify) | Concluída |
-| 6 | Painel (Next.js) e roteiro da cena completa | Em andamento: painel com as 7 telas no ar; falta o roteiro da cena completa |
+| 6 | Painel (Next.js) e roteiro da cena completa | Concluída |
 | 7 | Endurecimento, teste de carga e documentação final | Planejada |
 | 8 | Nuvem portável: Kubernetes (Helm) e Terraform para Azure, AWS, Google Cloud e Oracle Cloud | Planejada; nenhum recurso em nuvem foi criado |
 
@@ -82,9 +82,8 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 - a trilha de auditoria grava cada evento de todos os serviços uma única vez, encadeado por SHA-256, e `GET /verify` aponta o registro exato de uma adulteração;
 - os eventos são publicados no barramento com contrato validado.
 
-- o painel em <http://localhost:3000> mostra tudo isso ao vivo, com login, perfis conferidos no servidor e cada ação registrada na trilha.
-
-Ainda falta o roteiro automático da cena completa (`scripts/demo.sh`), que é o aceite 1.
+- o painel em <http://localhost:3000> mostra tudo isso ao vivo, com login, perfis conferidos no servidor e cada ação registrada na trilha;
+- o `scripts/demo.sh` faz a cena completa pelas telas do painel, num Chromium de verdade: login do gestor, falha de refrigeração, quarentena, pedidos bloqueados, decisão da qualidade, linha do tempo e verificação da cadeia.
 
 ## Arquitetura
 
@@ -184,6 +183,7 @@ Outras falhas do simulador:
 - Keycloak em <http://localhost:8180>.
   - Usuários de demonstração: `operador.demo`, `qualidade.demo` e `gestor.demo`.
   - As senhas são geradas no `.env`, nas variáveis `DEMO_*_PASSWORD`.
+- `scripts/demo.sh` faz a cena completa pelo painel, num Chromium sem janela, e imprime cada passo com o horário. Com `--video`, grava a tela com legendas em `demo/cena-completa.webm`.
 - `scripts/down.sh` para a TORRE e mantém os dados.
 - `scripts/reset.sh` apaga contêineres, volumes e imagens locais da TORRE e sobe do zero. Ele pede confirmação e não mexe em nada fora do projeto.
 
@@ -199,12 +199,14 @@ Tudo roda em contêiner, com o mesmo comando local e no CI:
 | Aceite | Cenários de ponta a ponta contra a pilha no ar |
 | Reinício | Para a telemetria com SIGTERM enquanto os sensores publicam, religa e confere que nenhuma leitura se perdeu |
 | Segurança | Portas, rede, token em toda rota, tokens forjados, gRPC só para o serviço de pedidos, entradas hostis, respostas sem detalhe interno, logs sem segredo ([0015](docs/decisoes/0015-testes-de-seguranca.md)) |
+| Painel | Build de produção, CSP com nonce a cada requisição, cabeçalhos de segurança, nenhum sinal de modo de desenvolvimento |
+| Navegador | A cena completa (aceite 1) pelas telas do painel, num Chromium de verdade, com login real no Keycloak |
 
 ### Critérios de aceite da Fase 1
 
 | # | Critério | Situação |
 | --- | --- | --- |
-| 1 | Cena completa de ponta a ponta | Etapa 6 |
+| 1 | Cena completa de ponta a ponta | Automatizado num navegador de verdade (`scripts/demo.sh`, também no `scripts/test.sh`), passando |
 | 2 | Pico curto não abre excursão | Automatizado, passando |
 | 3 | Sensor desligado vira `NO_SIGNAL`, nunca "normal" | Automatizado, passando |
 | 4 | A mesma mensagem 3 vezes gera um único efeito | Automatizado na telemetria, no estoque e nos pedidos, passando |
