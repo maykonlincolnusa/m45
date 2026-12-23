@@ -197,7 +197,10 @@ def assert_matches_contract(envelope: dict, key: str | None = None) -> None:
     data_validator = Draft202012Validator({"$ref": CONTRACT_BASE + entry["schema"]}, registry=registry)
     errors = [e.message for e in data_validator.iter_errors(envelope["data"])]
     assert not errors, f"{entry['type']}: data inválido: {errors}"
-    assert envelope["subject"] == envelope["data"][entry["subjectField"]]
+    value = envelope["data"]
+    for part in entry["subjectField"].split("."):  # "target.id" is a nested field
+        value = value[part]
+    assert envelope["subject"] == value
     if key is not None:
         assert key == envelope["subject"], "a chave de partição precisa ser o subject"
 

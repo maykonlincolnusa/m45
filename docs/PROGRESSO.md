@@ -7,12 +7,119 @@
 | 2. Telemetria | Concluída | 2026-12-23 |
 | 3. Estoque | Concluída | 2026-12-23 |
 | 4. Pedidos | Concluída | 2026-12-23 |
-| 5. Auditoria e BFF | Em andamento: trilha de auditoria concluída; BFF em construção | 2026-12-23 |
-| 6. Painel e cena completa | Não iniciada | |
+| 5. Auditoria e BFF | Concluída | 2026-12-23 |
+| 6. Painel e cena completa | Em andamento: painel com as 7 telas no ar; falta a cena completa no navegador | 2026-12-23 |
 | 7. Endurecimento e README | Não iniciada | |
 | 8. Nuvem portável (Kubernetes + Terraform: Azure, AWS, Google Cloud, Oracle Cloud) | Planejada ([0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md)); nenhum recurso em nuvem criado | |
 
 Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-seguranca.md)): ativa desde 2026-12-23, entre as Etapas 4 e 5, e cresce a cada etapa.
+
+## Etapa 6, parte 1: painel
+
+### Feito
+
+- **Painel em Next.js 16.5.3**, em <http://localhost:3000> ([0019](decisoes/0019-painel.md)):
+  - build de produção (`output: standalone`), nunca modo de desenvolvimento;
+  - imagem distroless, usuário sem privilégio e sistema de arquivos somente leitura.
+- **As 7 telas:**
+  - Torre: zonas com temperatura e status, excursões abertas, pedidos bloqueados, sensores sem sinal e eventos ao vivo;
+  - Zona: gráfico com a faixa permitida e o período da excursão;
+  - Lotes: busca, saldo por posição, validade e status;
+  - Quarentena: fila da qualidade com os dados da excursão, liberar ou reprovar com justificativa;
+  - Pedidos: status, motivo do bloqueio e reatendimento;
+  - Linha do tempo: tudo o que aconteceu numa excursão;
+  - Auditoria: busca e verificação da cadeia.
+- **Regras de tela:**
+  - faixa fixa "Ambiente de demonstração com dados simulados";
+  - status sempre com texto e ícone, nunca só com cor;
+  - visual sóbrio, sem gradiente, e funciona no celular.
+- **Eventos ao vivo por SSE**, com reconexão automática e aviso visível de dado desatualizado depois de 35 s sem notícia do servidor.
+- **Botões do simulador só para `manager`:** normal, falha de refrigeração e porta aberta na CF-01, sensor sem sinal e sensor com desvio. O BFF confere o perfil de novo antes de repassar o comando.
+- **Segurança do navegador:**
+  - CSP com nonce novo a cada requisição, sem `unsafe-inline` e sem `unsafe-eval`;
+  - `connect-src` só para o próprio painel e o BFF;
+  - o contêiner `web` fica só na rede `edge`, sem rota para banco, Kafka ou APIs internas.
+- **8 testes com o marcador `web`** ([`tests/web/test_web.py`](../tests/web/test_web.py)):
+  - nonce diferente a cada requisição e presente em todo `<script>`;
+  - nenhum sinal de modo de desenvolvimento e nenhum source map servido;
+  - a faixa de demonstração está na página;
+  - cabeçalhos de segurança em 5 caminhos.
+
+### Pendências
+
+- Cena completa no navegador (aceite 1) com `scripts/demo.sh`: um Chromium real faz a cena pelas telas, do login do gestor à verificação da cadeia pela qualidade.
+
+## Etapa 5, parte 2: API do painel (BFF)
+
+### Feito
+
+- **BFF em TypeScript com Fastify**, rodando direto no Node 26 com remoção de tipos ([0018](decisoes/0018-api-do-painel.md)):
+  - a checagem de tipos e os 11 testes de unidade rodam dentro do build da imagem, que só existe se passarem.
+- **Login OIDC com código e PKCE S256 no Keycloak.**
+  - Os tokens nunca chegam ao navegador: ficam numa sessão cifrada com AES-256-GCM, num cookie `HttpOnly` e `SameSite=Strict`.
+  - O retorno depois do login só aceita caminho do próprio painel, sem redirecionamento aberto.
+- **Perfis conferidos no servidor:** `operator` recebe 403 ao liberar lote (aceite 7), e justificativa ausente ou inválida é recusada (aceite 8).
+- **Toda tentativa de ação vai à trilha** em `audit.actions.v1`:
+  - resultado `ALLOWED`, `DENIED` ou `FAILED`;
+  - correlação com o id da excursão, para aparecer na linha do tempo.
+- **Bordas:**
+  - todo POST exige o `Origin` do painel e o token anti-CSRF;
+  - CORS só para o painel;
+  - limites de requisição: 600/min no geral, 20/min no login, 60/min nas ações, 30/min no simulador e 10/min na verificação da cadeia.
+- **Eventos ao vivo em `/api/events` (SSE):**
+  - reenvio dos últimos 1000 eventos a partir do `Last-Event-ID`, e `resync` quando o id é antigo demais;
+  - batida a cada 15 s e aviso de sessão expirada;
+  - no máximo 3 conexões por sessão e 200 no total;
+  - eventos da trilha só para `quality` e `manager`.
+- **Testes novos:**
+  - 8 de aceite ([`tests/acceptance/test_bff.py`](../tests/acceptance/test_bff.py)): login, leituras, aceites 7 e 8 pelo painel, ações de pedido, simulador só para `manager`, SSE com reenvio e logout;
+  - 12 de segurança ([`tests/security/test_bff_security.py`](../tests/security/test_bff_security.py)): 401 em toda rota sem sessão, CORS, `Origin` e CSRF, cookie forjado, tokens fora do navegador, redirecionamento aberto, entradas hostis, limites do SSE e limite de login que não cai com `X-Forwarded-For`;
+  - mais 1 de segurança: o painel não alcança a rede interna. O `bff` entrou na varredura de portas e nos testes de saúde.
+
+### Problemas encontrados e corrigidos
+
+1. **O limite de requisições não era aplicado** (falha de segurança real). Um teste de unidade mostrou 25 logins seguidos, todos aceitos. Desde o Fastify 4, a rota é montada no momento em que é declarada, e o plugin de limite atua nesse momento. Como o plugin ainda não tinha carregado, as rotas ficavam sem limite. Agora a montagem espera os plugins antes da primeira rota.
+2. **O simulador recusava os ids de sensor** (`cf02-s1`), porque o BFF validava todo alvo como código de zona. A validação passou a aceitar código de zona ou id de sensor, e entrou um teste de unidade.
+3. **O catálogo de eventos usa um campo aninhado (`target.id`) como assunto** na ação de usuário, e o teste de contrato lia só campos do primeiro nível. O teste passou a seguir o caminho com pontos.
+4. **Memória do `bff`:** de 102 a 104 MiB de 128 depois da carga, com pico de 137 MiB na partida. O limite subiu para 160 MiB ([0002](decisoes/0002-orcamento-de-memoria.md)).
+
+### Teste: saída real de `scripts/test.sh` (2026-12-23 15:18)
+
+```text
+[15:07:33] == compose: orçamento de memória e portas
+  TOTAL                2608  (teto 3072 MiB, todos os profiles)
+[15:07:33]    ok: check-compose
+[15:07:34]    ok: buf lint
+[15:07:35]    ok: build tests
+====================== 34 passed, 118 deselected in 1.15s ======================
+[15:07:38]    ok: exatamente os 5 tópicos da Fase 1
+====================== 17 passed, 135 deselected in 8.64s ======================
+[15:07:51] == aceite (pytest -m acceptance, perfil demo)
+================ 39 passed, 113 deselected in 417.51s (0:06:57) ================
+[15:14:51] == segurança (pytest -m security): portas internas, tokens, entradas hostis, vazamento em respostas
+================ 51 passed, 101 deselected in 123.04s (0:02:03) ================
+[15:16:56] == painel (pytest -m web): build de produção, CSP com nonce, cabeçalhos, sem modo de desenvolvimento
+============================== 8 passed in 0.36s ===============================
+[15:16:58]    ok: só web, bff e Keycloak, e só em 127.0.0.1
+[15:17:42]    ok: nenhuma leitura perdida com a telemetria parada
+[15:18:50]    ok: quarentena aplicada depois da volta do estoque, sem perda
+[15:18:51]    4478 linhas de log varridas
+[15:18:51]    ok: logs sem segredo
+[15:18:53]    ok: sem emulação
+[15:18:55] TODOS OS TESTES PASSARAM
+```
+
+### Memória (`docker stats`, fim da suíte)
+
+keycloak 543/640 MiB, redpanda 165/448, orders 160/192, inventory 133/192, postgres 123/320, bff 88/160, web 63/160, simulator 36/64, audit 21/48, telemetry 11/64, mosquitto 4/32. São 1346 MiB em uso e 2608 MiB na soma dos limites com todos os profiles.
+
+### Como testar
+
+```bash
+scripts/up.sh && scripts/test.sh
+```
+
+O painel fica em <http://localhost:3000>, com os usuários de demonstração do `.env`.
 
 ## Etapa 5, parte 1: trilha de auditoria
 
@@ -80,10 +187,6 @@ audit 23/48 MiB, inventory 116/192, keycloak 513/640, orders 146/192, postgres 1
 ```bash
 scripts/up.sh && scripts/test.sh
 ```
-
-### Pendências
-
-- BFF (parte 2 desta etapa): login OIDC com PKCE, perfis conferidos no servidor, ação humana publicada na trilha e eventos ao vivo por SSE.
 
 ## Camada de segurança (entre as Etapas 4 e 5)
 

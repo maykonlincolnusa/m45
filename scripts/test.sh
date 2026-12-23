@@ -62,6 +62,11 @@ if [ "$static_only" -eq 0 ]; then
   step "segurança (pytest -m security): portas internas, tokens, entradas hostis, vazamento em respostas"
   compose --profile test run --rm --no-deps tests -m security; ok_or_fail $? "pytest security"
 
+  step "painel (pytest -m web): build de produção, CSP com nonce, cabeçalhos, sem modo de desenvolvimento"
+  # The panel is only on the edge network: the same test image runs there, read-only and without capabilities.
+  docker run --rm --network "${COMPOSE_PROJECT_NAME}_edge" --read-only --tmpfs /tmp:size=16m --memory 128m \
+    --cap-drop ALL --security-opt no-new-privileges torre/tests:local web -m web; ok_or_fail $? "pytest web"
+
   step "segurança: portas publicadas na máquina"
   published="$(docker ps --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --format '{{.Names}} {{.Ports}}' | grep -- '->' || true)"
   printf '%s\n' "${published:-   (nenhuma)}" | sed 's/^/   /'

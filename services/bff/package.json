@@ -1,0 +1,28 @@
+{
+  "name": "torre-bff",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API do painel da TORRE: login OIDC, perfis, ações auditadas e eventos ao vivo (SSE).",
+  "type": "module",
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test test/",
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.1.6",
+    "@fastify/cors": "11.4.3",
+    "@fastify/rate-limit": "11.3.1",
+    "@platformatic/kafka": "2.24.0",
+    "fastify": "5.12.10",
+    "jose": "6.3.1",
+    "openid-client": "6.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}

@@ -32,3 +32,9 @@ __pycache__/
 .vscode/
 coverage/
 *.log
+
+# Demonstration recordings (scripts/demo.sh --video)
+/demo/
+
+# npm lockfiles are versioned (npm ci installs the exact versions), even where a global ignore leaves them out.
+!package-lock.json

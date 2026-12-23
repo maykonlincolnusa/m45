@@ -46,7 +46,7 @@ Um operador tenta liberar a quarentena, ou alguém com acesso ao banco altera o 
 
 | Defesa | Situação |
 | --- | --- |
-| Perfis no token OIDC, conferidos no servidor | Já existe no estoque e nos pedidos, que validam o próprio token do usuário (`test_07_only_quality_can_decide`, `test_07_order_actions_need_operator_or_manager`); no BFF, Etapa 5 |
+| Perfis no token OIDC, conferidos no servidor | Já existe no estoque e nos pedidos, que validam o próprio token do usuário (`test_07_only_quality_can_decide`, `test_07_order_actions_need_operator_or_manager`), e no BFF, antes de chamar o serviço (`test_07_through_the_panel_the_operator_cannot_release_and_the_attempt_is_in_the_trail`) |
 | Justificativa obrigatória e uma única decisão por quarentena, garantida também por gatilho no banco | Já existe (`test_08_decision_without_justification_is_refused`, `test_quality_releases_with_justification_once_and_the_decision_is_published`) |
 | O fim da excursão não libera lote | Já existe (`test_06_end_of_the_excursion_releases_no_lot`) |
 | Um banco por serviço; o papel de um serviço não abre o banco do outro | Já existe (`test_each_service_reaches_only_its_own_database`) |
@@ -114,3 +114,26 @@ Alguém dentro da rede interna (um contêiner comprometido, por exemplo) tenta l
 | **Kafka (9092) e a API de administração do Redpanda (9644) sem autenticação** | **Lacuna conhecida.** Quem está na rede interna consegue publicar e ler tópicos; os testes de aceite usam isso para injetar eventos. Etapa 7: SASL por serviço e ACL por tópico |
 
 **Limite:** um token válido roubado vale até expirar (5 minutos no Keycloak da demonstração). Revogação imediata depende do provedor OIDC.
+
+## 8. Navegador e API do painel
+
+Uma página de outro site tenta agir em nome de quem está logado; um script injetado tenta roubar a sessão; alguém tenta adivinhar senhas, esgotar conexões ao vivo ou desviar o login para outro endereço.
+
+| Defesa | Situação |
+| --- | --- |
+| Login OIDC com *authorization code* + PKCE S256, `state` e `nonce`; os tokens nunca chegam ao navegador | Já existe (`test_tokens_never_reach_the_browser`, `test_login_gives_each_person_their_profile_and_a_sealed_cookie`) |
+| Sessão em cookie cifrado (AES-256-GCM), `HttpOnly` e `SameSite=Strict`; cookie inventado, alterado, truncado ou trocado pelo de login vale 401 | Já existe (`test_the_session_cookie_cannot_be_forged_altered_or_swapped`) |
+| Toda mudança exige a origem do painel e o token antifalsificação da própria sessão; formulário de outro site é recusado | Já existe (`test_a_change_needs_the_panel_origin_and_this_sessions_anti_forgery_token`) |
+| CORS só para a origem do painel; origem `null` sem resposta | Já existe (`test_cors_answers_only_the_panel_origin`) |
+| Sem sessão, toda rota `/api` responde 401, inclusive as inexistentes e o SSE | Já existe (`test_without_a_session_every_api_route_is_401_and_unknown_routes_look_the_same`) |
+| Retorno depois do login só para um caminho do próprio painel | Já existe (`test_no_open_redirect_after_login`, 4 variações) |
+| Entrada validada na borda; erro com texto fixo, sem detalhe interno; cabeçalhos de segurança em toda resposta | Já existe (`test_errors_and_hostile_input_reveal_nothing`) |
+| Limite de tentativas de login por IP; `X-Forwarded-For` forjado não zera o limite | Já existe (`test_login_attempts_are_limited_and_forwarded_headers_do_not_reset_the_limit`) |
+| No máximo 3 conexões ao vivo por sessão e 200 no total; cliente lento é desligado | Já existe (`test_live_stream_needs_a_session_and_each_session_gets_at_most_three`) |
+| Eventos da trilha ao vivo só para qualidade e gestão | Já existe (`test_live_events_reach_the_panel_with_reconnection_and_audit_events_only_reach_auditors`) |
+| Toda tentativa de ação, permitida, negada ou com falha, vai para a trilha | Já existe (`test_07_through_the_panel_...`, `test_08_through_the_panel_...`, `test_order_actions_need_operations_and_every_attempt_is_recorded`) |
+
+**Limites** ([0018](decisoes/0018-api-do-painel.md)):
+- Um cookie copiado antes do logout vale até o token de acesso expirar (no máximo 5 minutos na demonstração), porque a sessão não fica guardada no servidor.
+- Os limites de requisição são contados por processo.
+- No compose local, o cookie não é `Secure`, porque tudo roda em `http://localhost`. Fora daqui, `COOKIE_SECURE=true` é o padrão.

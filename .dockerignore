@@ -6,6 +6,11 @@
 services/go/**/*_local*
 !services/simulator/
 !services/dotnet/
+!services/bff/
+services/bff/node_modules/
+!services/web/
+services/web/node_modules/
+services/web/.next/
 services/dotnet/**/bin/
 services/dotnet/**/obj/
 **/__pycache__

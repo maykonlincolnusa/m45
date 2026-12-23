@@ -420,6 +420,99 @@ services:
       retries: 12
       start_period: 10s
 
+  # Panel API: OIDC login, profiles checked on the server, every human action published to the audit
+  # trail, live events by SSE. Plain HTTP and non-Secure cookies only because this runs on localhost.
+  bff:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/bff/Dockerfile
+    image: torre/bff:local
+    read_only: true
+    # 160 MiB: steady at about 104 MiB with the Kafka producer, the live consumer and the OIDC client.
+    mem_limit: 160m
+    memswap_limit: 160m
+    stop_grace_period: 15s
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4000"
+      WEB_ORIGIN: http://localhost:3000
+      PUBLIC_URL: http://localhost:4000
+      OIDC_ISSUER: http://localhost:8180/realms/torre
+      OIDC_METADATA_URL: http://keycloak:8080/realms/torre/.well-known/openid-configuration
+      OIDC_CLIENT_ID: torre-bff
+      OIDC_CLIENT_SECRET: ${OIDC_BFF_CLIENT_SECRET:?}
+      OIDC_AUDIENCE: torre-bff
+      OIDC_ALLOW_HTTP: "true"
+      SESSION_SECRET: ${BFF_SESSION_SECRET:?}
+      COOKIE_SECURE: "false"
+      TELEMETRY_URL: http://telemetry:8080
+      INVENTORY_URL: http://inventory:8080
+      ORDERS_URL: http://orders:8080
+      AUDIT_URL: http://audit:8080
+      SIMULATOR_URL: http://simulator:8090
+      SIMULATOR_CONTROL_SECRET: ${SIMULATOR_CONTROL_SECRET:?}
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_SASL_MECHANISM: ""
+      KAFKA_TLS: "false"
+    ports:
+      - "127.0.0.1:4000:4000"
+    networks: [backend, edge]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+      telemetry:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+      orders:
+        condition: service_healthy
+      audit:
+        condition: service_healthy
+      simulator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/probe", "http://127.0.0.1:4000/health/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 10s
+
+  # Panel: Next.js production build (standalone server, never dev mode). It only serves the pages: the
+  # browser calls the panel API (bff) itself, so this container needs no access to the internal network.
+  web:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/web/Dockerfile
+    image: torre/web:local
+    read_only: true
+    tmpfs:
+      - /app/.next/cache:size=16m,uid=65532,gid=65532
+      - /tmp:size=8m,uid=65532,gid=65532
+    mem_limit: 160m
+    memswap_limit: 160m
+    stop_grace_period: 10s
+    environment:
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+      BFF_PUBLIC_URL: http://localhost:4000
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [edge]
+    depends_on:
+      bff:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/probe", "http://127.0.0.1:3000/health/live"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+
   # Simulated sensors of the fictitious warehouse. Only the outside temperature is real.
   simulator:
     <<: *hardening
@@ -485,4 +578,6 @@ services:
       orders:
         condition: service_healthy
       audit:
+        condition: service_healthy
+      bff:
         condition: service_healthy

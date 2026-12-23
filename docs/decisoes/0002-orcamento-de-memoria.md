@@ -21,17 +21,17 @@ O teto de 3072 MiB vale para a **soma de todos os contêineres declarados, com t
 | orders | padrão | 192 | Mesmo ajuste do inventory |
 | telemetry | padrão | 64 | `GOMEMLIMIT=48MiB` |
 | audit | padrão | 48 | `GOMEMLIMIT=36MiB` |
-| bff | padrão | 128 | `--max-old-space-size=80` |
+| bff | padrão | 160 | `--max-old-space-size=80` (revisto na Etapa 5, ver abaixo) |
 | web | padrão | 160 | Build standalone do Next, `--max-old-space-size=96` |
 | simulator | padrão | 64 | |
 | migrate (dbmate, roda e sai) | padrão | 32 | |
 | kafka-init (cria tópicos, roda e sai) | padrão | 64 | |
-| **Subtotal padrão** | | **2384** | |
+| **Subtotal padrão** | | **2416** | |
 | prometheus | `obs` | 160 | Retenção curta |
 | grafana | `obs` | 128 | |
 | tests (pytest) | `test` | 192 | Revisto na Etapa 5, ver abaixo |
 | carga MQTT | `load` | 128 | Etapa 7 |
-| **Total com todos os profiles** | | **2992** | Margem de 80 MiB |
+| **Total com todos os profiles** | | **3024** | Margem de 48 MiB |
 
 - A partir da Etapa 1, um script soma os limites (`docker compose --profile '*' config`) e falha se passar de 3072 MiB. Ele roda no `test.sh` e no CI.
 - As imagens são construídas uma de cada vez (`COMPOSE_PARALLEL_LIMIT=1`) e **antes** de subir a pilha, porque o build do Next.js e do .NET usa memória da VM fora dos limites do compose.
@@ -53,6 +53,10 @@ A alternativa mais barata seria desligar o W^X (`DOTNET_EnableWriteXorExecute=0`
 
 Com os 7 testes da trilha de auditoria, o processo único do pytest que roda todos os arquivos de aceite passou de 128 MiB e foi encerrado em `test_telemetry.py`, sem mensagem de erro. Esse arquivo sozinho passou (8 testes em 259 s, com pico de 83 MiB). O limite do contêiner de testes subiu para 192 MiB.
 
+### Revisão na Etapa 5: BFF com 160 MiB
+
+Com o produtor Kafka, o consumidor dos eventos ao vivo e o cliente OIDC, o `bff` ficou entre 102 e 104 MiB de 128 depois da carga dos testes, com pico de 137 MiB na partida, e voltou a 57 a 58 MiB em repouso. Com 128 MiB, a folga não bastaria para um pico na partida com o heap cheio. O limite subiu para 160 MiB.
+
 ### Kubernetes do Docker Desktop
 
 Ligado, o Kubernetes do Docker Desktop roda na mesma VM, fora dos limites do compose. Com o nó recém-criado, o plano de controle usava cerca de 430 MiB (`docker stats`, 2026-12-23). Os maiores eram o kube-apiserver (190 MiB), o CoreDNS (74 MiB), o kube-proxy (60 MiB), o controller-manager (45 MiB) e o etcd (34 MiB). Por isso, a pilha do compose e a instalação pelo chart Helm não rodam ao mesmo tempo: a validação no Kubernetes local (Etapa 8) é feita com o compose parado.
@@ -66,6 +70,7 @@ Ligado, o Kubernetes do Docker Desktop roda na mesma VM, fora dos limites do com
 | 2026-12-23 | 3 | 1031 MiB | 1984 MiB | keycloak 527, redpanda 241, inventory 115, postgres 93, simulator 37, telemetry 13, mosquitto 5 |
 | 2026-12-23 | 4 | 1098 MiB | 2176 MiB | keycloak 511, redpanda 170, orders 133, inventory 116, postgres 110, simulator 44, telemetry 9, mosquitto 6 |
 | 2026-12-23 | 5 (auditoria) | 1109 MiB | 2288 MiB | keycloak 513, orders 146, redpanda 128, postgres 123, inventory 116, simulator 43, audit 23, telemetry 12, mosquitto 4 |
+| 2026-12-23 | 5 (BFF) e 6 (painel) | 1346 MiB | 2608 MiB | keycloak 543, redpanda 165, orders 160, inventory 133, postgres 123, bff 88, web 63, simulator 36, audit 21, telemetry 11, mosquitto 4 |
 
 ## Consequências
 

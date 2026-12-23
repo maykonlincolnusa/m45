@@ -67,8 +67,8 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 | 2 | Telemetria (Go) e simulador de sensores (Python) | Concluída |
 | 3 | Estoque (.NET): lotes, saldos, quarentena e baixa por gRPC | Concluída |
 | 4 | Pedidos (.NET): reserva FEFO, separação, bloqueio, reatendimento e saída por gRPC | Concluída |
-| 5 | Auditoria encadeada (Go) e BFF (Fastify) | Em andamento: auditoria no ar, BFF em construção |
-| 6 | Painel (Next.js) e roteiro da cena completa | Planejada |
+| 5 | Auditoria encadeada (Go) e BFF (Fastify) | Concluída |
+| 6 | Painel (Next.js) e roteiro da cena completa | Em andamento: painel com as 7 telas no ar; falta o roteiro da cena completa |
 | 7 | Endurecimento, teste de carga e documentação final | Planejada |
 | 8 | Nuvem portável: Kubernetes (Helm) e Terraform para Azure, AWS, Google Cloud e Oracle Cloud | Planejada; nenhum recurso em nuvem foi criado |
 
@@ -82,7 +82,9 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 - a trilha de auditoria grava cada evento de todos os serviços uma única vez, encadeado por SHA-256, e `GET /verify` aponta o registro exato de uma adulteração;
 - os eventos são publicados no barramento com contrato validado.
 
-Ainda não existem o BFF e o painel. Por enquanto, a cena é acompanhada pelos testes e pelos logs (veja [Como rodar](#como-rodar)).
+- o painel em <http://localhost:3000> mostra tudo isso ao vivo, com login, perfis conferidos no servidor e cada ação registrada na trilha.
+
+Ainda falta o roteiro automático da cena completa (`scripts/demo.sh`), que é o aceite 1.
 
 ## Arquitetura
 
@@ -102,11 +104,7 @@ flowchart LR
   BFF -- SSE --> WEB["web<br/>Next.js"]
   WEB -. OIDC .-> KC[Keycloak]
   BFF -. valida token .-> KC
-  classDef planejado stroke-dasharray: 5 5
-  class BFF,WEB planejado
 ```
-
-<sub>Contorno tracejado: ainda não está no ar.</sub>
 
 | Serviço | Pilha | Responsabilidade | Situação |
 | --- | --- | --- | --- |
@@ -115,8 +113,8 @@ flowchart LR
 | `inventory` | C# / .NET 10 | Produtos, lotes, posições, movimentações, quarentena; servidor gRPC de baixa | No ar |
 | `orders` | C# / .NET 10 | Pedidos, reserva FEFO, separação, bloqueio por quarentena, reatendimento, saída por gRPC | No ar |
 | `audit` | Go 1.27 | Trilha encadeada por SHA-256 (JSON canônico, RFC 8785), linha do tempo por excursão e `GET /verify` | No ar |
-| `bff` | TypeScript / Fastify | API do painel, OIDC, perfis de acesso, SSE | Planejado |
-| `web` | Next.js | Painel com 7 telas | Planejado |
+| `bff` | TypeScript / Fastify | API do painel: login OIDC com PKCE, perfis conferidos no servidor, toda ação na trilha, eventos ao vivo por SSE | No ar |
+| `web` | Next.js 16 (build de produção) | Painel com 7 telas: Torre, Zona, Lotes, Quarentena, Pedidos, Linha do tempo e Auditoria | No ar |
 
 **Infraestrutura:**
 - PostgreSQL 18 com TimescaleDB 2.24.0 (`-oss`). Há um banco e dois papéis por serviço, e o TimescaleDB só no banco da telemetria.
@@ -182,6 +180,7 @@ Outras falhas do simulador:
 
 ### Acesso e parada
 
+- Painel em <http://localhost:3000>. O botão "Entrar" leva ao login do Keycloak.
 - Keycloak em <http://localhost:8180>.
   - Usuários de demonstração: `operador.demo`, `qualidade.demo` e `gestor.demo`.
   - As senhas são geradas no `.env`, nas variáveis `DEMO_*_PASSWORD`.
@@ -211,7 +210,7 @@ Tudo roda em contêiner, com o mesmo comando local e no CI:
 | 4 | A mesma mensagem 3 vezes gera um único efeito | Automatizado na telemetria, no estoque e nos pedidos, passando |
 | 5 | Quarentena e expedição simultâneas, 100 vezes: nunca expede bloqueado, nunca fica negativo | Automatizado, passando (os dois desfechos ocorrem; ver [0013](docs/decisoes/0013-pedidos-bloqueio-e-reatendimento.md)) |
 | 6 | O fim da excursão não libera lote | Automatizado, passando |
-| 7 | Perfil `operator` recebe 403 ao tentar liberar | No estoque e nas ações de pedido, passando; no BFF, Etapa 5 |
+| 7 | Perfil `operator` recebe 403 ao tentar liberar | Automatizado no estoque, nos pedidos e no BFF (com login real no Keycloak), passando |
 | 8 | Liberação sem justificativa é recusada | Automatizado, passando |
 | 9 | Estoque parado durante a excursão aplica a quarentena na volta, sem perda | Automatizado, passando |
 | 10 | Registro de auditoria alterado é detectado no registro exato | Automatizado, passando (alteração, alteração com hash recalculado e exclusão) |
@@ -252,22 +251,24 @@ Só entram aqui números medidos, com o comando e a máquina.
 - MacBook com Apple A18 Pro (6 núcleos), 8 GiB de RAM e macOS 27.2.1;
 - Docker Desktop 4.94.0, com a VM em aarch64 e 3916 MiB.
 
-**Memória com a pilha da Etapa 5 (auditoria) no ar.** É o último passo do `scripts/test.sh`, que roda `docker stats --no-stream` depois dos testes (2026-12-23):
+**Memória com a pilha inteira no ar, inclusive o BFF e o painel.** É o último passo do `scripts/test.sh`, que roda `docker stats --no-stream` depois dos testes (2026-12-23):
 
 | Contêiner | Em uso | Limite |
 | --- | --- | --- |
-| keycloak | 513 MiB | 640 MiB |
-| orders | 146 MiB | 192 MiB |
-| redpanda | 128 MiB | 448 MiB |
+| keycloak | 543 MiB | 640 MiB |
+| redpanda | 165 MiB | 448 MiB |
+| orders | 160 MiB | 192 MiB |
+| inventory | 133 MiB | 192 MiB |
 | postgres | 123 MiB | 320 MiB |
-| inventory | 116 MiB | 192 MiB |
-| simulator | 43 MiB | 64 MiB |
-| audit | 23 MiB | 48 MiB |
-| telemetry | 12 MiB | 64 MiB |
+| bff | 88 MiB | 160 MiB |
+| web | 63 MiB | 160 MiB |
+| simulator | 36 MiB | 64 MiB |
+| audit | 21 MiB | 48 MiB |
+| telemetry | 11 MiB | 64 MiB |
 | mosquitto | 4 MiB | 32 MiB |
-| **Total** | **1109 MiB** | |
+| **Total** | **1346 MiB** | |
 
-A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 2288 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
+A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 2608 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
 
 **Verificação da trilha de auditoria.** A cadeia inteira tinha 10.648 registros depois da suíte de testes. Foram 3 chamadas a `GET /verify`, do contêiner de testes e com a pilha no ar. O próprio serviço mediu 254, 171 e 872 ms.
 
@@ -288,7 +289,8 @@ O modelo de ameaças completo está em [docs/ameacas.md](docs/ameacas.md). O que
 - **Rede:**
   - os serviços ficam numa rede interna, sem saída para a internet;
   - só o simulador sai, para ler o boletim meteorológico público;
-  - só `web`, `bff` e Keycloak podem publicar porta, sempre em `127.0.0.1`. Hoje só o Keycloak publica.
+  - só `web` (3000), `bff` (4000) e Keycloak (8180) publicam porta, sempre em `127.0.0.1`;
+  - o `web` só entrega as páginas e fica fora da rede interna: o navegador fala com o `bff`.
 - **MQTT:**
   - sem acesso anônimo, com credencial por sensor e ACL que prende cada sensor ao próprio tópico;
   - a telemetria revalida cada mensagem: identificador igual ao do tópico, faixa física plausível e horário coerente.
@@ -334,6 +336,8 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
 ├── services/
 │   ├── go/               telemetry e audit
 │   ├── dotnet/           inventory e orders
+│   ├── bff/              API do painel (TypeScript, Fastify)
+│   ├── web/              painel (Next.js)
 │   └── simulator/        sensores e falhas
 ├── tests/                executor pytest: estáticos, infraestrutura, aceite
 ├── scripts/              check-env, up, down, test, reset, sim (bash 3.2)
@@ -362,7 +366,9 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
   - [0014](docs/decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md) nuvem portável: Kubernetes e Terraform para Azure, AWS, Google Cloud e Oracle Cloud;
   - [0015](docs/decisoes/0015-testes-de-seguranca.md) testes de segurança contra vazamento de dados;
   - [0016](docs/decisoes/0016-processamento-de-dados-e-robustez.md) processamento de dados e robustez sob volume;
-  - [0017](docs/decisoes/0017-trilha-de-auditoria.md) trilha de auditoria encadeada.
+  - [0017](docs/decisoes/0017-trilha-de-auditoria.md) trilha de auditoria encadeada;
+  - [0018](docs/decisoes/0018-api-do-painel.md) API do painel: sessão, perfis e eventos ao vivo;
+  - [0019](docs/decisoes/0019-painel.md) painel em Next.js.
 
 ## Roteiro
 

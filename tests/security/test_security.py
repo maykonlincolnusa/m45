@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "acceptance"))
 from helpers import INVENTORY, ORDERS, TELEMETRY, auth, env, token  # noqa: E402
 
 AUDIT = "http://audit:8080"
+BFF = "http://bff:4000"
 
 pytestmark = pytest.mark.security
 
@@ -46,6 +47,7 @@ EXPECTED_PORTS = {
     "orders": {8080: "API interna (token obrigatório)"},
     "audit": {8080: "API interna da trilha (token obrigatório; busca e verificação só para quality e manager)"},
     "simulator": {8090: "controle do simulador (segredo compartilhado)"},
+    "bff": {4000: "API do painel (sessão obrigatória em /api; testes em test_bff_security.py)"},
 }
 
 # Routes of each internal API. Unknown routes must look exactly like protected ones (401) without a token.
@@ -109,6 +111,12 @@ def test_only_expected_ports_are_open_inside_the_network(host):
     assert set(open_ports) == set(EXPECTED_PORTS[host]), f"{host}: esperado {sorted(EXPECTED_PORTS[host])}, aberto {open_ports}"
 
 
+def test_the_panel_is_not_on_the_internal_network():
+    """The panel only serves pages; the browser calls the bff. Nothing inside reaches the panel container."""
+    with pytest.raises(OSError):
+        socket.getaddrinfo("web", 3000)
+
+
 def test_the_backend_network_has_no_route_to_the_internet():
     for target in (("1.1.1.1", 443), ("8.8.8.8", 53)):
         with pytest.raises(OSError):
@@ -127,7 +135,7 @@ def test_every_route_needs_a_token_and_unknown_routes_look_the_same(base):
         assert_no_leak(r, f"{method} {base}{path}")
 
 
-@pytest.mark.parametrize("base", [TELEMETRY, INVENTORY, ORDERS, AUDIT])
+@pytest.mark.parametrize("base", [TELEMETRY, INVENTORY, ORDERS, AUDIT, BFF])
 def test_health_is_anonymous_but_says_only_up_or_down(base):
     for path in ("/health/live", "/health/ready"):
         r = httpx.get(base + path, timeout=10)
