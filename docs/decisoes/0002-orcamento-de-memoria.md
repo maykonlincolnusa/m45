@@ -56,6 +56,7 @@ A alternativa mais barata seria desligar o W^X (`DOTNET_EnableWriteXorExecute=0`
 | 2026-12-23 | 1 | 714 MiB | 1632 MiB | keycloak 497, redpanda 111, postgres 103, mosquitto 3 |
 | 2026-12-23 | 2 | 869 MiB | 1792 MiB | keycloak 520, redpanda 216, postgres 80, simulator 34, telemetry 13, mosquitto 5 |
 | 2026-12-23 | 3 | 1031 MiB | 1984 MiB | keycloak 527, redpanda 241, inventory 115, postgres 93, simulator 37, telemetry 13, mosquitto 5 |
+| 2026-12-23 | 4 | 1098 MiB | 2176 MiB | keycloak 511, redpanda 170, orders 133, inventory 116, postgres 110, simulator 44, telemetry 9, mosquitto 6 |
 
 ## Consequências
 

@@ -272,3 +272,75 @@ def produce(topic: str, key: str, value: bytes, times: int = 1) -> None:
             producer.send(topic, key=key.encode(), value=value).get(timeout=20)
     finally:
         producer.close()
+
+
+# ------------------------------------------------------------------ orders API
+
+ORDERS = os.environ.get("ORDERS_URL", "http://orders:8080")
+
+
+def orders_get(path: str, **params) -> dict:
+    r = httpx.get(f"{ORDERS}{path}", params={k: v for k, v in params.items() if v is not None}, timeout=10)
+    assert r.status_code == 200, f"GET {path}: {r.status_code} {r.text}"
+    return r.json()
+
+
+def order(order_id: str) -> dict:
+    return orders_get(f"/orders/{order_id}")
+
+
+def create_order(owner: str, sku: str, quantity: int, dock: str = "DOCA-01", user: str | None = "operador.demo") -> httpx.Response:
+    headers = {"Authorization": f"Bearer {token(user)}"} if user else {}
+    return httpx.post(f"{ORDERS}/orders", headers=headers, timeout=20, json={
+        "ownerId": owner, "dockCode": dock,
+        "destination": {"city": "Cidade Fictícia", "state": "RJ", "ibgeCode": 3304557},
+        "lines": [{"productSku": sku, "quantity": quantity}]})
+
+
+def act(order_id: str, action: str, user: str | None = "operador.demo") -> httpx.Response:
+    headers = {"Authorization": f"Bearer {token(user)}"} if user else {}
+    return httpx.post(f"{ORDERS}/orders/{order_id}/{action}", headers=headers, timeout=20)
+
+
+def new_ready_order(owner: str, sku: str, quantity: int = 1) -> dict:
+    """Creates an order (reserved inline by FEFO) and takes it to READY. Returns the order detail."""
+    r = create_order(owner, sku, quantity)
+    assert r.status_code == 201, r.text
+    detail = r.json()
+    oid = detail["order"]["orderId"]
+    assert detail["order"]["status"] == "RESERVED", detail["order"]
+    for action in ("pick", "ready"):
+        r = act(oid, action)
+        assert r.status_code == 200, f"{action}: {r.status_code} {r.text}"
+    detail = order(oid)
+    assert detail["order"]["status"] == "READY"
+    return detail
+
+
+def lot_movements(lot_id: str) -> list[dict]:
+    return inv(f"/lots/{lot_id}")["movements"]
+
+
+def flags() -> list[dict]:
+    return inv("/flags")["flags"]
+
+
+def release_holds_of(excursion_id: str, reason: str = "Liberação de limpeza do teste de aceite (ambiente de demonstração).") -> None:
+    for h in holds(excursion_id=excursion_id, status="OPEN"):
+        r = decide(h["holdId"], "RELEASED", reason)
+        assert r.status_code in (200, 409), r.text
+
+
+def excursion_opened_event(zone_code: str, first_out_of_range: datetime | None = None) -> dict:
+    """An excursion.opened as the telemetry would publish it (injected by the test)."""
+    exc_id = str(uuid.uuid4())
+    at = ago(0)
+    return {
+        "specversion": "1.0", "id": str(uuid.uuid4()), "type": "torre.telemetry.excursion.opened.v1",
+        "source": "/torre/telemetry", "time": utc(at), "subject": zone_code, "correlationid": exc_id,
+        "datacontenttype": "application/json",
+        "data": {"excursionId": exc_id, "zoneCode": zone_code,
+                 "profile": {"name": "demo", "minC": 15, "maxC": 30, "maxOutOfRangeSeconds": 60},
+                 "firstOutOfRangeAt": utc(first_out_of_range or ago(61)), "openedAt": utc(at), "peakC": 31.5,
+                 "sensorIds": [f"{zone_code.lower().replace('-', '')}-s1"]},
+    }

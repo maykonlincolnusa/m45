@@ -136,6 +136,9 @@ Só o que a Fase 1 usa. As pastas surgem na etapa indicada.
 │   ├── Dockerfile, requirements.*     executor pytest (sem root, somente leitura)
 │   ├── base/                          contratos, seed e infraestrutura (Etapa 1)
 │   └── acceptance/                    os 12 testes de aceite (a partir da Etapa 2)
+├── deploy/                            (Etapa 8, [0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md))
+│   ├── helm/torre/                    chart único + values-aks/eks/gke/oke.yaml
+│   └── terraform/                     modules/{aks,eks,gke,oke} + envs/<provedor>
 ├── scripts/                           check-env check-compose gen-env up down test reset demo (+ lib.sh)
 └── docs/
     ├── PROGRESSO.md
@@ -147,7 +150,7 @@ Só o que a Fase 1 usa. As pastas surgem na etapa indicada.
 
 ## 7. Testes
 
-Estratégia em [0006](decisoes/0006-testes-em-conteiner.md), incluindo a etapa em que cada um dos 12 testes de aceite fica automatizado.
+Estratégia em [0006](decisoes/0006-testes-em-conteiner.md), incluindo a etapa em que cada um dos 12 testes de aceite fica automatizado. Testes de segurança contra vazamento de dados, com marcador próprio e crescendo a cada etapa: [0015](decisoes/0015-testes-de-seguranca.md).
 
 ## 8. Riscos conhecidos
 
@@ -156,7 +159,7 @@ Estratégia em [0006](decisoes/0006-testes-em-conteiner.md), incluindo a etapa e
 | Keycloak não caber em 640 MiB | Medir na Etapa 1. Se não couber, proponho um OIDC mais leve com números, antes de trocar |
 | Build do Next.js ou do .NET estourar a VM com a pilha ligada | Build sequencial e antes do `up`. Se mesmo assim estourar, mostro o erro e proponho build no CI |
 | TypeScript 7 + Next 16.5 (checagem de tipos experimental) | Testar na Etapa 6; reserva: TypeScript 6.0.3 no painel |
-| TimescaleDB local (2.24.0) mais antigo que o último (2.32.3) | Paridade com a Azure; revisar na Etapa 8 |
+| TimescaleDB local (2.24.0) mais antigo que o último (2.32.3) | Paridade com serviço gerenciado; revisar na Etapa 8 ([0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md)) |
 | `@platformatic/kafka` ser mais novo que as alternativas | Testes de contrato e de reentrega; reserva: `@confluentinc/kafka-javascript` |
 | Extensão MQTT do k6 desatualizada | Etapa 7: testar; reserva: gerador de carga em Go |
 | Margem de memória de só 208 MiB | Medir em toda etapa; qualquer estouro é discutido antes de mexer no teto |

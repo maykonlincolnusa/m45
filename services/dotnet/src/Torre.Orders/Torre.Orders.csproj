@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Torre.Messaging/Torre.Messaging.csproj" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Dapper" />
+  </ItemGroup>
+  <ItemGroup>
+    <Protobuf Include="../../../../contracts/proto/torre/inventory/v1/stock.proto"
+              ProtoRoot="../../../../contracts/proto" GrpcServices="Client" Link="Protos/stock.proto" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Torre.Orders.Tests" />
+  </ItemGroup>
+</Project>

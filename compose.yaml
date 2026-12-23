@@ -230,13 +230,15 @@ services:
     mem_limit: 32m
     memswap_limit: 32m
     environment:
-      MIGRATE_TARGETS: telemetry inventory
+      MIGRATE_TARGETS: telemetry inventory orders
       PG_TELEMETRY_OWNER_PASSWORD: ${PG_TELEMETRY_OWNER_PASSWORD:?}
       PG_INVENTORY_OWNER_PASSWORD: ${PG_INVENTORY_OWNER_PASSWORD:?}
+      PG_ORDERS_OWNER_PASSWORD: ${PG_ORDERS_OWNER_PASSWORD:?}
     volumes:
       - ./infra/migrate/migrate.sh:/torre/migrate.sh:ro
       - ./services/go/db/migrations/telemetry:/migrations/telemetry:ro
       - ./services/dotnet/db/migrations/inventory:/migrations/inventory:ro
+      - ./services/dotnet/db/migrations/orders:/migrations/orders:ro
     networks: [backend]
     depends_on:
       postgres:
@@ -280,12 +282,13 @@ services:
       retries: 12
       start_period: 10s
 
-  # Stock: lots, balances, quarantine; gRPC server for reservation and shipment (orders, Etapa 4).
+  # Stock: lots, balances, quarantine; gRPC server for reservation and shipment (used by orders).
   inventory:
     <<: *hardening
     build:
       context: .
       dockerfile: services/dotnet/Dockerfile
+      target: inventory
       args:
         SERVICE: Torre.Inventory
     image: torre/inventory:local
@@ -312,6 +315,50 @@ services:
       kafka-init:
         condition: service_completed_successfully
       keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/probe", "http://127.0.0.1:8080/health/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 20s
+
+  # Orders: reservation, picking, blocking by quarantine, reallocation, shipment confirmed by gRPC.
+  orders:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/dotnet/Dockerfile
+      target: orders
+      args:
+        SERVICE: Torre.Orders
+    image: torre/orders:local
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m
+    mem_limit: 192m
+    memswap_limit: 192m
+    stop_grace_period: 15s
+    environment:
+      DOTNET_GCHeapHardLimit: "0x3000000"
+      DOTNET_GCgen0size: "0x400000"
+      DATABASE_URL: postgres://orders_app:${PG_ORDERS_APP_PASSWORD:?}@postgres:5432/orders?sslmode=disable
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_SASL_MECHANISM: ""
+      KAFKA_TLS: "false"
+      INVENTORY_GRPC_URL: http://inventory:8081
+      OIDC_ISSUER: http://localhost:8180/realms/torre
+      OIDC_METADATA_URL: http://keycloak:8080/realms/torre/.well-known/openid-configuration
+      OIDC_AUDIENCE: torre-bff
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+      inventory:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "/probe", "http://127.0.0.1:8080/health/ready"]
@@ -380,4 +427,6 @@ services:
       simulator:
         condition: service_healthy
       inventory:
+        condition: service_healthy
+      orders:
         condition: service_healthy

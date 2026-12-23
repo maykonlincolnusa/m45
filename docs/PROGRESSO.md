@@ -6,11 +6,91 @@
 | 1. Base | Concluída | 2026-12-23 |
 | 2. Telemetria | Concluída | 2026-12-23 |
 | 3. Estoque | Concluída | 2026-12-23 |
-| 4. Pedidos | Não iniciada | |
+| 4. Pedidos | Concluída | 2026-12-23 |
 | 5. Auditoria e BFF | Não iniciada | |
 | 6. Painel e cena completa | Não iniciada | |
 | 7. Endurecimento e README | Não iniciada | |
-| 8. Azure | Planejada; nenhum recurso em nuvem criado | |
+| 8. Nuvem portável (Kubernetes + Terraform: Azure, AWS, Google Cloud, Oracle Cloud) | Planejada ([0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md)); nenhum recurso em nuvem criado | |
+
+## Etapa 4: pedidos
+
+### Feito
+
+- **Serviço `orders`** (`services/dotnet/src/Torre.Orders`, .NET 10):
+  - ciclo `CREATED → RESERVED → PICKING → READY → SHIPPED`, mais `BLOCKED` e `CANCELLED`, com histórico só de inserção;
+  - reserva FEFO feita pelo estoque via gRPC, na criação e por um laço que repete se o estoque estiver fora do ar;
+  - 15 pedidos do seed carregados uma única vez;
+  - bloqueio pelo evento `QuarantineApplied`, só dos pedidos com alocação no lote e posição afetados;
+  - volta ao estado anterior quando todas as quarentenas do pedido são liberadas; reprovação mantém o bloqueio;
+  - reatendimento pelo operador com outro lote disponível, com o evento `OrderReallocated`;
+  - saída confirmada por gRPC: o estoque confere as quarentenas e baixa o saldo na mesma transação, com bloqueio de linha;
+  - chave de idempotência por versão do pedido em toda chamada gRPC;
+  - API interna com validação de entrada; ações exigem token do usuário com perfil `operator` ou `manager`.
+- Regras registradas em [0013](decisoes/0013-pedidos-bloqueio-e-reatendimento.md).
+- **30 testes unitários e de contrato** dos pedidos no build da imagem.
+- **8 testes de aceite novos**, incluindo os critérios **4** (lado dos pedidos), **5** (100 corridas entre quarentena e saída) e **7** (lado dos pedidos).
+- Dockerfile .NET com um alvo final por serviço (`inventory`, `orders`); `orders` no compose (192 MiB) e no Trivy do CI.
+
+### Problemas encontrados e corrigidos
+
+1. **Toda saída do estoque falhava** (defeito da Etapa 3, que não exercitava a saída). O gatilho do livro de movimentações usava `INSERT ... ON CONFLICT`, e o PostgreSQL confere o `CHECK` da linha proposta (saldo negativo) antes de resolver o conflito. A migração `20261223150000` faz a saída só atualizar o saldo existente.
+2. **A primeira versão do aceite 5 não provava nada:** a quarentena venceu as 100 rodadas, porque chega pelo Kafka mais rápido que a saída (HTTP, token e gRPC). Agora a saída dispara primeiro e a excursão vem de 0 a 63 ms depois. Resultado medido numa execução isolada: a saída venceu 90 vezes (todas marcadas `SHIPPED_DURING_EXCURSION`) e a quarentena venceu 10 (nada saiu). O teste exige os dois desfechos.
+3. Teste de idempotência contava eventos publicados antes de começar a observar (a outbox é assíncrona). O filtro passou a olhar só as transições de e para `BLOCKED`.
+
+### Teste: saída real de `scripts/test.sh` (2026-12-23 12:50)
+
+```text
+[12:50:54] == compose: orçamento de memória e portas
+[12:50:54]    ok: check-compose
+[12:50:54] == protobuf: buf lint
+[12:50:55]    ok: buf lint
+[12:50:55] == imagem de testes
+[12:50:56]    ok: build tests
+[12:50:56] == contratos e seed (pytest -m static)
+====================== 34 passed, 44 deselected in 0.36s =======================
+[12:50:57]    ok: pytest static
+[12:50:57] == tópicos no Redpanda
+[12:50:57]    ok: exatamente os 5 tópicos da Fase 1
+[12:50:57]    ok: criação automática de tópicos desligada
+[12:50:57]    ok: audit.actions.v1: delete (sem compaction) e retenção de 7 dias
+[12:50:57]    ok: dlq.v1: delete (sem compaction) e retenção de 7 dias
+[12:50:58]    ok: inventory.events.v1: delete (sem compaction) e retenção de 7 dias
+[12:50:58]    ok: orders.events.v1: delete (sem compaction) e retenção de 7 dias
+[12:50:58]    ok: telemetry.events.v1: delete (sem compaction) e retenção de 7 dias
+[12:50:58] == infraestrutura (pytest -m infra)
+====================== 17 passed, 61 deselected in 7.15s =======================
+[12:51:06]    ok: pytest infra
+[12:51:06] == aceite (pytest -m acceptance, perfil demo)
+================ 24 passed, 54 deselected in 396.42s (0:06:36) =================
+[12:58:43]    ok: pytest acceptance
+[12:58:43] == telemetria: SIGTERM sem perder leitura
+======================= 1 passed, 77 deselected in 0.39s =======================
+[12:59:23]    ok: nenhuma leitura perdida com a telemetria parada
+[12:59:23] == estoque parado durante a excursão (aceite 9)
+====================== 1 passed, 77 deselected in 41.10s =======================
+======================= 1 passed, 77 deselected in 0.73s =======================
+[13:00:27]    ok: quarentena aplicada depois da volta do estoque, sem perda
+[13:00:28] == arquitetura das imagens em execução (arm64)
+[13:00:28]    ok: sem emulação
+[13:00:28] == consumo de memória (docker stats)
+[13:00:31] TODOS OS TESTES PASSARAM
+```
+
+Memória (`docker stats --no-stream`, último passo do mesmo `scripts/test.sh`):
+
+| Contêiner | Em uso | Limite |
+| --- | --- | --- |
+| keycloak | 511 MiB | 640 MiB |
+| redpanda | 170 MiB | 448 MiB |
+| orders | 133 MiB | 192 MiB |
+| inventory | 116 MiB | 192 MiB |
+| postgres | 110 MiB | 320 MiB |
+| simulator | 44 MiB | 64 MiB |
+| telemetry | 9 MiB | 64 MiB |
+| mosquitto | 6 MiB | 32 MiB |
+| **Total** | **1098 MiB** | soma dos limites: 2176 MiB (teto 3072) |
+
+Trivy (`aquasec/trivy:0.77.0`, HIGH e CRITICAL com correção disponível): `torre/inventory:local` e `torre/orders:local` sem achados (código de saída 0).
 
 ## Etapa 3: estoque
 
