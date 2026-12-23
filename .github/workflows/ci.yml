@@ -66,7 +66,7 @@ jobs:
       - name: trivy nas imagens construídas (falha se houver correção disponível não aplicada)
         run: |
           for img in torre/postgres:18-ts2.24.0-local torre/keycloak:26.8.4-local \
-                     torre/telemetry:local torre/simulator:local torre/inventory:local torre/orders:local; do
+                     torre/telemetry:local torre/simulator:local torre/inventory:local torre/orders:local torre/audit:local; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro "$TRIVY_IMAGE" image --quiet \
               --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$img"
           done

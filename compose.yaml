@@ -235,15 +235,17 @@ services:
     mem_limit: 32m
     memswap_limit: 32m
     environment:
-      MIGRATE_TARGETS: telemetry inventory orders
+      MIGRATE_TARGETS: telemetry inventory orders audit
       PG_TELEMETRY_OWNER_PASSWORD: ${PG_TELEMETRY_OWNER_PASSWORD:?}
       PG_INVENTORY_OWNER_PASSWORD: ${PG_INVENTORY_OWNER_PASSWORD:?}
       PG_ORDERS_OWNER_PASSWORD: ${PG_ORDERS_OWNER_PASSWORD:?}
+      PG_AUDIT_OWNER_PASSWORD: ${PG_AUDIT_OWNER_PASSWORD:?}
     volumes:
       - ./infra/migrate/migrate.sh:/torre/migrate.sh:ro
       - ./services/go/db/migrations/telemetry:/migrations/telemetry:ro
       - ./services/dotnet/db/migrations/inventory:/migrations/inventory:ro
       - ./services/dotnet/db/migrations/orders:/migrations/orders:ro
+      - ./services/go/db/migrations/audit:/migrations/audit:ro
     networks: [backend]
     depends_on:
       postgres:
@@ -380,6 +382,44 @@ services:
       retries: 24
       start_period: 20s
 
+  # Audit trail: consumes every topic and chains the records by SHA-256; GET /verify finds the first
+  # broken record. The database role can only insert and read.
+  audit:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/go/Dockerfile
+      args:
+        SERVICE: audit
+    image: torre/audit:local
+    read_only: true
+    mem_limit: 48m
+    memswap_limit: 48m
+    stop_grace_period: 15s
+    environment:
+      GOMEMLIMIT: 36MiB
+      DATABASE_URL: postgres://audit_app:${PG_AUDIT_APP_PASSWORD:?}@postgres:5432/audit?sslmode=disable
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_SASL_MECHANISM: ""
+      KAFKA_TLS: "false"
+      OIDC_ISSUER: http://localhost:8180/realms/torre
+      OIDC_METADATA_URL: http://keycloak:8080/realms/torre/.well-known/openid-configuration
+      OIDC_AUDIENCE: torre-bff
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/service", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+
   # Simulated sensors of the fictitious warehouse. Only the outside temperature is real.
   simulator:
     <<: *hardening
@@ -425,8 +465,9 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=32m
-    mem_limit: 128m
-    memswap_limit: 128m
+    # 192 MiB: with the audit tests, one pytest process for all acceptance files went past 128 MiB.
+    mem_limit: 192m
+    memswap_limit: 192m
     env_file:
       - path: .env
         required: false
@@ -442,4 +483,6 @@ services:
       inventory:
         condition: service_healthy
       orders:
+        condition: service_healthy
+      audit:
         condition: service_healthy

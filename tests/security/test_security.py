@@ -25,6 +25,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "acceptance"))
 from helpers import INVENTORY, ORDERS, TELEMETRY, auth, env, token  # noqa: E402
 
+AUDIT = "http://audit:8080"
+
 pytestmark = pytest.mark.security
 
 SIMULATOR = "http://simulator:8090"
@@ -42,6 +44,7 @@ EXPECTED_PORTS = {
     "telemetry": {8080: "API interna (token obrigatório)"},
     "inventory": {8080: "API interna (token obrigatório)", 8081: "gRPC (só token do serviço de pedidos)"},
     "orders": {8080: "API interna (token obrigatório)"},
+    "audit": {8080: "API interna da trilha (token obrigatório; busca e verificação só para quality e manager)"},
     "simulator": {8090: "controle do simulador (segredo compartilhado)"},
 }
 
@@ -51,6 +54,8 @@ ROUTES = {
                 ("GET", "/stats"), ("GET", "/rota-que-nao-existe"), ("POST", "/zones")],
     INVENTORY: [("GET", "/holds"), ("GET", f"/holds/{FAKE}"), ("POST", f"/holds/{FAKE}/decision"), ("GET", "/lots"),
                 ("GET", f"/lots/{FAKE}"), ("GET", "/availability"), ("GET", "/flags"), ("GET", "/rota-que-nao-existe")],
+    AUDIT: [("GET", "/verify"), ("GET", "/entries"), ("GET", "/entries/1"), ("GET", f"/timeline/{FAKE}"),
+            ("GET", "/rota-que-nao-existe")],
     ORDERS: [("GET", "/orders"), ("GET", f"/orders/{FAKE}"), ("POST", "/orders"), ("POST", f"/orders/{FAKE}/pick"),
              ("POST", f"/orders/{FAKE}/ship"), ("GET", "/rota-que-nao-existe")],
 }
@@ -122,7 +127,7 @@ def test_every_route_needs_a_token_and_unknown_routes_look_the_same(base):
         assert_no_leak(r, f"{method} {base}{path}")
 
 
-@pytest.mark.parametrize("base", [TELEMETRY, INVENTORY, ORDERS])
+@pytest.mark.parametrize("base", [TELEMETRY, INVENTORY, ORDERS, AUDIT])
 def test_health_is_anonymous_but_says_only_up_or_down(base):
     for path in ("/health/live", "/health/ready"):
         r = httpx.get(base + path, timeout=10)
@@ -161,7 +166,7 @@ def forged_tokens() -> dict[str, str]:
     }
 
 
-@pytest.mark.parametrize("base,path", [(TELEMETRY, "/zones"), (INVENTORY, "/holds"), (ORDERS, "/orders")])
+@pytest.mark.parametrize("base,path", [(TELEMETRY, "/zones"), (INVENTORY, "/holds"), (ORDERS, "/orders"), (AUDIT, "/verify")])
 def test_forged_tokens_are_refused(base, path):
     for name, forged in forged_tokens().items():
         r = httpx.get(base + path, headers={"Authorization": f"Bearer {forged}"}, timeout=10)
@@ -179,7 +184,7 @@ def service_token() -> str:
     return r.json()["access_token"]
 
 
-@pytest.mark.parametrize("base,path", [(TELEMETRY, "/zones"), (INVENTORY, "/holds"), (ORDERS, "/orders")])
+@pytest.mark.parametrize("base,path", [(TELEMETRY, "/zones"), (INVENTORY, "/holds"), (ORDERS, "/orders"), (AUDIT, "/verify")])
 def test_the_service_token_does_not_open_the_panel_apis(base, path):
     """The orders service identity is valid only for the inventory gRPC (wrong audience everywhere else)."""
     r = httpx.get(base + path, headers={"Authorization": f"Bearer {service_token()}"}, timeout=10)
@@ -302,3 +307,18 @@ def test_simulator_control_needs_its_secret():
         r = httpx.post(f"{SIMULATOR}/commands", json={"command": "normal", "target": None}, headers=headers, timeout=5)
         assert r.status_code in (401, 403), f"simulador aceitou {headers}: {r.status_code}"
         assert_no_leak(r, "simulador")
+
+
+def test_audit_search_refuses_hostile_parameters_without_detail():
+    h = auth("qualidade.demo")
+    for params in ({"q": "' OR 1=1 --"}, {"q": "%_%"}, {"q": "\u001b[2J"}, {"q": "A" * 500}, {"type": "x; drop"},
+                   {"correlationId": "1 OR 1=1"}, {"outcome": "ANY"}, {"before": "-1"}, {"limit": "100000"},
+                   {"parametro": "x"}):
+        r = httpx.get(f"{AUDIT}/entries", params=params, headers=h, timeout=10)
+        assert r.status_code in (200, 400), (params, r.status_code)
+        if r.status_code == 200:
+            assert r.json()["entries"] == [], f"{params} devolveu registros"
+        assert_no_leak(r, f"/entries {params}")
+    r = httpx.get(f"{AUDIT}/entries/1%20OR%201=1", headers=h, timeout=10)
+    assert r.status_code == 400
+    assert_no_leak(r, "/entries/<injeção>")

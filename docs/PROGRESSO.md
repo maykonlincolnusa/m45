@@ -7,12 +7,83 @@
 | 2. Telemetria | Concluída | 2026-12-23 |
 | 3. Estoque | Concluída | 2026-12-23 |
 | 4. Pedidos | Concluída | 2026-12-23 |
-| 5. Auditoria e BFF | Não iniciada | |
+| 5. Auditoria e BFF | Em andamento: trilha de auditoria concluída; BFF em construção | 2026-12-23 |
 | 6. Painel e cena completa | Não iniciada | |
 | 7. Endurecimento e README | Não iniciada | |
 | 8. Nuvem portável (Kubernetes + Terraform: Azure, AWS, Google Cloud, Oracle Cloud) | Planejada ([0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md)); nenhum recurso em nuvem criado | |
 
 Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-seguranca.md)): ativa desde 2026-12-23, entre as Etapas 4 e 5, e cresce a cada etapa.
+
+## Etapa 5, parte 1: trilha de auditoria
+
+### Feito
+
+- **Serviço `audit` (Go)**, que consome os 5 tópicos e grava cada evento uma única vez, encadeado por SHA-256 ([0017](decisoes/0017-trilha-de-auditoria.md)):
+  - JSON canônico pela RFC 8785;
+  - banco só de inserção: o papel `audit_app` tem apenas `INSERT` e `SELECT`, e um gatilho recusa `UPDATE`, `DELETE` e `TRUNCATE` até para o dono da tabela;
+  - âncora (número e hash do último registro) no log a cada minuto;
+  - mensagem inválida também é registrada, com o texto bruto.
+- **API da trilha**, todas as rotas com token:
+  - `GET /timeline/{correlationId}`: tudo o que aconteceu numa excursão, para os três perfis;
+  - `GET /entries` e `GET /entries/{seq}`: busca e detalhe, só `quality` e `manager`; parâmetro desconhecido recebe 400;
+  - `GET /verify`: só `quality` e `manager`, uma verificação por vez. Aponta o primeiro registro quebrado e o tipo do problema: `MISSING`, `ALTERED`, `HASH_REWRITTEN` ou `BROKEN_LINK`.
+- **Aceite 10 automatizado**, com 7 testes novos em [`tests/acceptance/test_audit.py`](../tests/acceptance/test_audit.py):
+  - o hash recalculado em Python, sem o código Go, confere com o do serviço em 300 registros;
+  - o banco recusa alterar a trilha, tanto pelo papel do serviço quanto pelo dono da tabela;
+  - registro alterado é apontado no número exato;
+  - registro alterado com o hash recalculado também é apontado no número exato;
+  - registro apagado é apontado;
+  - matriz de perfis;
+  - todos os serviços chegam à trilha com quem, o quê, quando, origem e conteúdo.
+- **Segurança:** o `audit` entrou na varredura de portas, nos testes de token forjado e de token de serviço, e num teste novo de parâmetros hostis na busca. São 36 testes com o marcador `security`.
+- **Testes de unidade Go:** JSON canônico (vetores da RFC 8785, ordem UTF-16, números, recusas), cadeia (cada adulteração achada no registro exato) e ingestão (exemplos dos contratos, extração do ator, mensagens inválidas).
+
+### Problemas encontrados e corrigidos
+
+1. **O pytest de aceite morreu sem mensagem em `test_telemetry.py`**, depois de os arquivos da auditoria, do estoque e dos pedidos passarem. Esse arquivo sozinho passou (8 testes em 259 s, pico de 83 MiB). A causa foi a memória do processo único do pytest somando todos os arquivos: o contêiner de testes subiu de 128 para 192 MiB ([0002](decisoes/0002-orcamento-de-memoria.md)).
+2. **O horário dos eventos pode ter de 0 a 9 casas decimais** pelo contrato, e a primeira versão da ingestão exigia exatamente milissegundos. A ingestão passou a aceitar qualquer precisão válida e a gravar em milissegundos.
+
+### Teste: saída real de `scripts/test.sh` (2026-12-23 14:47)
+
+```text
+[14:35:43] == compose: orçamento de memória e portas
+  TOTAL                2288  (teto 3072 MiB, todos os profiles)
+[14:35:43]    ok: check-compose
+[14:35:44]    ok: buf lint
+[14:35:44]    ok: build tests
+====================== 34 passed, 87 deselected in 0.37s =======================
+[14:35:46]    ok: exatamente os 5 tópicos da Fase 1
+====================== 17 passed, 104 deselected in 8.67s ======================
+[14:35:56] == aceite (pytest -m acceptance, perfil demo)
+acceptance/test_audit.py .......                                         [ 22%]
+================ 31 passed, 90 deselected in 400.83s (0:06:40) =================
+[14:42:38] == segurança (pytest -m security): portas internas, tokens, entradas hostis, vazamento em respostas
+security/test_security.py ....................................           [100%]
+================= 36 passed, 85 deselected in 99.94s (0:01:39) =================
+[14:45:46]    ok: só web, bff e Keycloak, e só em 127.0.0.1
+[14:46:29]    ok: nenhuma leitura perdida com a telemetria parada
+[14:47:39]    ok: quarentena aplicada depois da volta do estoque, sem perda
+[14:47:39]    2718 linhas de log varridas
+[14:47:39]    ok: logs sem segredo
+[14:47:41]    ok: sem emulação
+[14:47:43] TODOS OS TESTES PASSARAM
+```
+
+**Verificação da cadeia inteira depois da suíte:** 10.648 registros, todos válidos. O tempo foi medido pelo próprio serviço (`durationMs`), em 3 execuções seguidas: 254, 171 e 872 ms. Foram 3 chamadas a `GET /verify`, do contêiner de testes, neste Mac (Apple A18 Pro, VM do Docker com 4 GB) e com a pilha toda no ar.
+
+### Memória (`docker stats`, fim da suíte)
+
+audit 23/48 MiB, inventory 116/192, keycloak 513/640, orders 146/192, postgres 123/320, redpanda 128/448, simulator 43/64, telemetry 12/64, mosquitto 4/32. São 1109 MiB em uso e 2288 MiB na soma dos limites com todos os profiles.
+
+### Como testar
+
+```bash
+scripts/up.sh && scripts/test.sh
+```
+
+### Pendências
+
+- BFF (parte 2 desta etapa): login OIDC com PKCE, perfis conferidos no servidor, ação humana publicada na trilha e eventos ao vivo por SSE.
 
 ## Camada de segurança (entre as Etapas 4 e 5)
 

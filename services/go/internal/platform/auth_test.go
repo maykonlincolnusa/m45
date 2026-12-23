@@ -127,3 +127,47 @@ func TestRequireAuth(t *testing.T) {
 		}
 	}
 }
+
+func TestRequireRole(t *testing.T) {
+	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	srv := jwksServer(t, key, "k1")
+	v := NewVerifier(OIDCConfig{Issuer: testIssuer, MetadataURL: srv.URL + "/meta", Audience: "torre-bff"},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /verify", RequireRole(func(w http.ResponseWriter, r *http.Request) {
+		if ClaimsFrom(r.Context()).Username == "" {
+			t.Error("claims ausentes no contexto")
+		}
+		w.WriteHeader(200)
+	}, "manager", "quality"))
+	h := v.RequireAuth(mux)
+	call := func(roles []string) int {
+		claims := validClaims()
+		claims["roles"] = roles
+		req := httptest.NewRequest(http.MethodGet, "/verify", nil)
+		req.Header.Set("Authorization", "Bearer "+sign(t, key, "k1", claims))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for _, c := range []struct {
+		roles []string
+		want  int
+	}{
+		{[]string{"operator"}, 403},
+		{nil, 403},
+		{[]string{"quality"}, 200},
+		{[]string{"operator", "manager"}, 200},
+	} {
+		if got := call(c.roles); got != c.want {
+			t.Errorf("perfis %v: %d, esperado %d", c.roles, got, c.want)
+		}
+	}
+	// Outside RequireAuth there are no claims: the role check refuses.
+	rec := httptest.NewRecorder()
+	RequireRole(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }, "manager")(rec,
+		httptest.NewRequest(http.MethodGet, "/verify", nil))
+	if rec.Code != 403 {
+		t.Errorf("sem RequireAuth: %d, esperado 403", rec.Code)
+	}
+}

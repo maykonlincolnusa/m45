@@ -34,9 +34,11 @@ func KafkaConfigFromEnv(e *Env) KafkaConfig {
 // ProducerOptions: acks from all in-sync replicas, ordered per partition. Kafka transactions and
 // idempotent writes are not used (Event Hubs compatibility); consumers deduplicate by event id.
 func (c KafkaConfig) ProducerOptions(clientID string) ([]kgo.Opt, error) {
-	opts := []kgo.Opt{
-		kgo.SeedBrokers(c.Brokers...),
-		kgo.ClientID(clientID),
+	opts, err := c.ClientOptions(clientID)
+	if err != nil {
+		return nil, err
+	}
+	return append(opts,
 		kgo.RequiredAcks(kgo.AllISRAcks()),
 		kgo.DisableIdempotentWrite(),
 		kgo.MaxProduceRequestsInflightPerBroker(1),
@@ -44,6 +46,14 @@ func (c KafkaConfig) ProducerOptions(clientID string) ([]kgo.Opt, error) {
 		// would use snappy by default.
 		kgo.ProducerBatchCompression(kgo.NoCompression()),
 		// Topics are created only by infra/redpanda/create-topics.sh (no auto creation).
+	), nil
+}
+
+// ClientOptions: brokers, TLS and SASL, shared by producers and consumers.
+func (c KafkaConfig) ClientOptions(clientID string) ([]kgo.Opt, error) {
+	opts := []kgo.Opt{
+		kgo.SeedBrokers(c.Brokers...),
+		kgo.ClientID(clientID),
 	}
 	if c.TLS {
 		opts = append(opts, kgo.DialTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}))

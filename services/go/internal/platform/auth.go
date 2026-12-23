@@ -178,13 +178,49 @@ func (v *Verifier) RequireAuth(next http.Handler) http.Handler {
 			WriteError(w, http.StatusUnauthorized, "autenticação obrigatória")
 			return
 		}
-		if _, err := v.Verify(r.Context(), strings.TrimSpace(raw)); err != nil {
+		claims, err := v.Verify(r.Context(), strings.TrimSpace(raw))
+		if err != nil {
 			// The reason goes to the log only at debug level and never with the token itself.
 			v.log.Debug("token recusado", "err", err)
 			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
 			WriteError(w, http.StatusUnauthorized, "token inválido")
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey{}, claims)))
 	})
+}
+
+type claimsKey struct{}
+
+// ClaimsFrom returns the claims RequireAuth put in the request context (nil outside it).
+func ClaimsFrom(ctx context.Context) *Claims {
+	c, _ := ctx.Value(claimsKey{}).(*Claims)
+	return c
+}
+
+// HasAnyRole reports whether the token carries at least one of the roles.
+func (c *Claims) HasAnyRole(roles ...string) bool {
+	if c == nil {
+		return false
+	}
+	for _, have := range c.Roles {
+		for _, want := range roles {
+			if have == want {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// RequireRole answers 403 unless the authenticated user has one of the roles. The profile is checked
+// here, on the server, whatever the panel shows or hides.
+func RequireRole(h http.HandlerFunc, roles ...string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !ClaimsFrom(r.Context()).HasAnyRole(roles...) {
+			WriteError(w, http.StatusForbidden, "perfil sem permissão para esta consulta")
+			return
+		}
+		h(w, r)
+	}
 }

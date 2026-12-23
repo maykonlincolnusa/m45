@@ -37,7 +37,7 @@ A TORRE não tem um sistema por segmento: não existe um serviço de química, o
 | Telemetria de zonas e sensores: faixa, tempo fora da faixa, sensor sem sinal, divergência | No ar | Câmara fria de farma e alimentos, qualquer área com condição controlada |
 | Estoque por lote, validade, posição e depositante, com quarentena | No ar | Galpão próprio, operador logístico, sellers de marketplace |
 | Pedidos: reserva FEFO, bloqueio, reatendimento e expedição | No ar | Expedição de qualquer frente, inclusive entrega de e-commerce |
-| Trilha de auditoria encadeada por hash | Em construção (Etapa 5) | Toda decisão humana e todo evento de todas as frentes |
+| Trilha de auditoria encadeada por hash | No ar | Toda decisão humana e todo evento de todas as frentes |
 | Motor de regras de compatibilidade de armazenagem, leitura de ficha de segurança, alertas | Planejada (Fase 2) | Produtos químicos; os alertas servem a todas as frentes |
 | Canais de venda, frota, previsão de demanda e cruzamento de dados | Planejada (Fase 3) | E-commerce e entrega; a previsão serve a qualquer estoque |
 | Leitura de equipamentos (somente leitura) e detecção de comportamento anormal | Planejada (Fase 4) | Energia, indústria e automação |
@@ -67,7 +67,7 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 | 2 | Telemetria (Go) e simulador de sensores (Python) | Concluída |
 | 3 | Estoque (.NET): lotes, saldos, quarentena e baixa por gRPC | Concluída |
 | 4 | Pedidos (.NET): reserva FEFO, separação, bloqueio, reatendimento e saída por gRPC | Concluída |
-| 5 | Auditoria encadeada (Go) e BFF (Fastify) | Planejada |
+| 5 | Auditoria encadeada (Go) e BFF (Fastify) | Em andamento: auditoria no ar, BFF em construção |
 | 6 | Painel (Next.js) e roteiro da cena completa | Planejada |
 | 7 | Endurecimento, teste de carga e documentação final | Planejada |
 | 8 | Nuvem portável: Kubernetes (Helm) e Terraform para Azure, AWS, Google Cloud e Oracle Cloud | Planejada; nenhum recurso em nuvem foi criado |
@@ -78,9 +78,11 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 - a telemetria detecta sensor sem sinal e divergência entre sensores;
 - o estoque coloca em quarentena todo o saldo da zona quando a excursão abre;
 - a qualidade libera ou reprova cada lote, com justificativa e o próprio token;
+- os pedidos reservam por FEFO, são bloqueados pela quarentena e saem com baixa no estoque por gRPC;
+- a trilha de auditoria grava cada evento de todos os serviços uma única vez, encadeado por SHA-256, e `GET /verify` aponta o registro exato de uma adulteração;
 - os eventos são publicados no barramento com contrato validado.
 
-Ainda não existem os pedidos, a auditoria e o painel. Por enquanto, a cena é acompanhada pelos testes e pelos logs (veja [Como rodar](#como-rodar)).
+Ainda não existem o BFF e o painel. Por enquanto, a cena é acompanhada pelos testes e pelos logs (veja [Como rodar](#como-rodar)).
 
 ## Arquitetura
 
@@ -101,7 +103,7 @@ flowchart LR
   WEB -. OIDC .-> KC[Keycloak]
   BFF -. valida token .-> KC
   classDef planejado stroke-dasharray: 5 5
-  class AUD,BFF,WEB planejado
+  class BFF,WEB planejado
 ```
 
 <sub>Contorno tracejado: ainda não está no ar.</sub>
@@ -112,7 +114,7 @@ flowchart LR
 | `telemetry` | Go 1.27 | Leituras (hypertable TimescaleDB), excursões, `NO_SIGNAL`, divergência, calibração vencida | No ar |
 | `inventory` | C# / .NET 10 | Produtos, lotes, posições, movimentações, quarentena; servidor gRPC de baixa | No ar |
 | `orders` | C# / .NET 10 | Pedidos, reserva FEFO, separação, bloqueio por quarentena, reatendimento, saída por gRPC | No ar |
-| `audit` | Go 1.27 | Trilha encadeada por SHA-256 e `GET /verify` | Planejado |
+| `audit` | Go 1.27 | Trilha encadeada por SHA-256 (JSON canônico, RFC 8785), linha do tempo por excursão e `GET /verify` | No ar |
 | `bff` | TypeScript / Fastify | API do painel, OIDC, perfis de acesso, SSE | Planejado |
 | `web` | Next.js | Painel com 7 telas | Planejado |
 
@@ -212,7 +214,7 @@ Tudo roda em contêiner, com o mesmo comando local e no CI:
 | 7 | Perfil `operator` recebe 403 ao tentar liberar | No estoque e nas ações de pedido, passando; no BFF, Etapa 5 |
 | 8 | Liberação sem justificativa é recusada | Automatizado, passando |
 | 9 | Estoque parado durante a excursão aplica a quarentena na volta, sem perda | Automatizado, passando |
-| 10 | Registro de auditoria alterado é detectado no registro exato | Etapa 5 |
+| 10 | Registro de auditoria alterado é detectado no registro exato | Automatizado, passando (alteração, alteração com hash recalculado e exclusão) |
 | 11 | Lote de outra zona continua disponível | Automatizado, passando |
 | 12 | Subida do zero num clone novo | Etapa 7 (prévia já feita na Etapa 1) |
 
@@ -236,6 +238,12 @@ E os pedidos, para:
 - reatendimento de pedido bloqueado com lote de outra câmara;
 - entrada inválida, ação inexistente e falta de saldo, com resposta clara.
 
+E a auditoria, para:
+- hash recalculado em Python, sem o código Go, igual ao do serviço em 300 registros;
+- banco que recusa alterar a trilha, tanto pelo papel do serviço quanto pelo dono da tabela;
+- perfis: linha do tempo para todos, busca e verificação só para qualidade e gestão;
+- eventos de todos os serviços na trilha, com quem, o quê, quando, origem e conteúdo.
+
 ## Medições
 
 Só entram aqui números medidos, com o comando e a máquina.
@@ -244,21 +252,24 @@ Só entram aqui números medidos, com o comando e a máquina.
 - MacBook com Apple A18 Pro (6 núcleos), 8 GiB de RAM e macOS 27.2.1;
 - Docker Desktop 4.94.0, com a VM em aarch64 e 3916 MiB.
 
-**Memória com a pilha da Etapa 4 no ar.** É o último passo do `scripts/test.sh`, que roda `docker stats --no-stream` depois dos testes de aceite (2026-12-23):
+**Memória com a pilha da Etapa 5 (auditoria) no ar.** É o último passo do `scripts/test.sh`, que roda `docker stats --no-stream` depois dos testes (2026-12-23):
 
 | Contêiner | Em uso | Limite |
 | --- | --- | --- |
-| keycloak | 511 MiB | 640 MiB |
-| redpanda | 170 MiB | 448 MiB |
-| orders | 133 MiB | 192 MiB |
+| keycloak | 513 MiB | 640 MiB |
+| orders | 146 MiB | 192 MiB |
+| redpanda | 128 MiB | 448 MiB |
+| postgres | 123 MiB | 320 MiB |
 | inventory | 116 MiB | 192 MiB |
-| postgres | 110 MiB | 320 MiB |
-| simulator | 44 MiB | 64 MiB |
-| telemetry | 9 MiB | 64 MiB |
-| mosquitto | 6 MiB | 32 MiB |
-| **Total** | **1098 MiB** | |
+| simulator | 43 MiB | 64 MiB |
+| audit | 23 MiB | 48 MiB |
+| telemetry | 12 MiB | 64 MiB |
+| mosquitto | 4 MiB | 32 MiB |
+| **Total** | **1109 MiB** | |
 
-A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 2176 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
+A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 2288 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
+
+**Verificação da trilha de auditoria.** A cadeia inteira tinha 10.648 registros depois da suíte de testes. Foram 3 chamadas a `GET /verify`, do contêiner de testes e com a pilha no ar. O próprio serviço mediu 254, 171 e 872 ms.
 
 **Ainda sem medição:** vazão e latência de ponta a ponta. O teste de carga MQTT está previsto para a Etapa 7. Até lá, este README não traz número de desempenho.
 
@@ -281,9 +292,9 @@ O modelo de ameaças completo está em [docs/ameacas.md](docs/ameacas.md). O que
 - **MQTT:**
   - sem acesso anônimo, com credencial por sensor e ACL que prende cada sensor ao próprio tópico;
   - a telemetria revalida cada mensagem: identificador igual ao do tópico, faixa física plausível e horário coerente.
-- **Banco:** papel de serviço sem permissão de criar tabela, e a trilha de auditoria só com `INSERT` e `SELECT`.
+- **Banco:** papel de serviço sem permissão de criar tabela. A trilha de auditoria tem só `INSERT` e `SELECT`, e um gatilho recusa alteração e exclusão até para o dono da tabela. A adulteração é detectável, não impossível: quem controla o banco inteiro pode reescrever a cadeia toda. Por isso, o hash mais recente vai para o log a cada minuto ([0017](docs/decisoes/0017-trilha-de-auditoria.md)).
 - **APIs internas** ([decisão 0015](docs/decisoes/0015-testes-de-seguranca.md)):
-  - toda rota de telemetria, estoque e pedidos exige token OIDC válido, mesmo dentro da rede interna; só `/health` é anônimo e diz apenas UP ou DOWN;
+  - toda rota de telemetria, estoque, pedidos e auditoria exige token OIDC válido, mesmo dentro da rede interna; só `/health` é anônimo e diz apenas UP ou DOWN;
   - só RS256, com emissor, audiência e validade conferidos; tokens forjados ou adulterados são recusados;
   - o gRPC do estoque aceita só a identidade do serviço de pedidos;
   - entrada estrita (campo desconhecido, caractere de controle e corpo acima de 64 KB são recusados) e nenhuma resposta revela pilha, SQL, caminho ou versão.
@@ -321,7 +332,7 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
 ├── infra/                PostgreSQL endurecido, tópicos, Mosquitto, Keycloak, migrações
 ├── seed/                 gerador e dados do galpão fictício
 ├── services/
-│   ├── go/               telemetry (e, na Etapa 5, audit)
+│   ├── go/               telemetry e audit
 │   ├── dotnet/           inventory e orders
 │   └── simulator/        sensores e falhas
 ├── tests/                executor pytest: estáticos, infraestrutura, aceite
@@ -350,7 +361,8 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
   - [0013](docs/decisoes/0013-pedidos-bloqueio-e-reatendimento.md) bloqueio, desbloqueio e reatendimento de pedidos;
   - [0014](docs/decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md) nuvem portável: Kubernetes e Terraform para Azure, AWS, Google Cloud e Oracle Cloud;
   - [0015](docs/decisoes/0015-testes-de-seguranca.md) testes de segurança contra vazamento de dados;
-  - [0016](docs/decisoes/0016-processamento-de-dados-e-robustez.md) processamento de dados e robustez sob volume.
+  - [0016](docs/decisoes/0016-processamento-de-dados-e-robustez.md) processamento de dados e robustez sob volume;
+  - [0017](docs/decisoes/0017-trilha-de-auditoria.md) trilha de auditoria encadeada.
 
 ## Roteiro
 

@@ -1,4 +1,4 @@
-# Modelo de ameaças (rascunho, atualizado depois da Etapa 4)
+# Modelo de ameaças (rascunho, atualizado na Etapa 5)
 
 Demonstração técnica com dados simulados. Este documento cresce a cada etapa e fica completo na Etapa 7. "Já existe" quer dizer que foi implementado **e** tem teste automatizado.
 
@@ -33,7 +33,7 @@ Reentrega do Kafka, reenvio do sensor ou replay malicioso duplicam efeitos.
 
 | Defesa | Situação |
 | --- | --- |
-| Consumidores idempotentes, com tabela de eventos processados | Já existe no estoque e nos pedidos (`test_04_the_same_message_three_times_has_a_single_effect`, `test_04_the_same_quarantine_three_times_blocks_the_order_once`); auditoria na Etapa 5 |
+| Consumidores idempotentes, com tabela de eventos processados | Já existe no estoque e nos pedidos (`test_04_the_same_message_three_times_has_a_single_effect`, `test_04_the_same_quarantine_three_times_blocks_the_order_once`); a auditoria descarta reentrega pelo id do evento (`test_every_service_reaches_the_trail_with_who_what_when_origin_and_content`) |
 | Leituras ordenadas pelo horário do sensor, com o horário de chegada guardado | Já existe (`test_late_and_out_of_order_readings_keep_sensor_time_and_arrival_time`) |
 | Leitura duplicada (mesmo sensor e horário) gravada uma vez | Já existe (`test_duplicate_reading_is_stored_once`) |
 | Telemetria parada com SIGTERM: o broker guarda o que não foi confirmado e reentrega | Já existe (`test_no_reading_is_lost_while_telemetry_was_stopped`) |
@@ -51,10 +51,12 @@ Um operador tenta liberar a quarentena, ou alguém com acesso ao banco altera o 
 | O fim da excursão não libera lote | Já existe (`test_06_end_of_the_excursion_releases_no_lot`) |
 | Um banco por serviço; o papel de um serviço não abre o banco do outro | Já existe (`test_each_service_reaches_only_its_own_database`) |
 | Papel do serviço sem DDL | Já existe (`test_app_role_cannot_create_tables`) |
-| Auditoria só com `INSERT` e `SELECT` | Já existe (`test_audit_role_can_only_insert_and_select`) |
-| Cadeia de hash SHA-256 com `GET /verify` | Etapa 5 (aceite 10) |
+| Auditoria só com `INSERT` e `SELECT`; gatilho recusa `UPDATE`, `DELETE` e `TRUNCATE` até para o dono da tabela | Já existe (`test_audit_role_can_only_insert_and_select`, `test_the_database_refuses_changes_to_the_trail`) |
+| Cadeia de hash SHA-256 com `GET /verify`, que aponta o registro exato: alterado, alterado com hash recalculado ou apagado | Já existe (`test_10_altered_record_is_found_at_the_exact_record`, `test_10_altered_record_with_recalculated_hash_is_still_found`, `test_10_deleted_record_is_found`) |
+| Hash conferido por uma segunda implementação, independente do serviço | Já existe (`test_python_and_go_compute_the_same_hashes`) |
+| Mensagem inválida também entra na trilha: mandar lixo não apaga rastro | Já existe (`TestInvalidMessagesAreKeptOnceWithTheirOrigin`) |
 
-**Limite:** a cadeia de hash torna a adulteração **detectável**, não impossível. Quem controla o banco inteiro pode reescrever a cadeia toda. Mitigação possível no futuro: publicar periodicamente o hash mais recente fora do banco.
+**Limite:** a cadeia de hash torna a adulteração **detectável**, não impossível. Quem controla o banco inteiro pode desligar o gatilho e reescrever a cadeia toda. Mitigação: a cada minuto, o serviço escreve no log o número e o hash do último registro (a âncora). Comparar a cadeia com uma âncora guardada fora do alcance de quem administra o banco revela até a reescrita completa ([0017](decisoes/0017-trilha-de-auditoria.md)).
 
 ## 4. Segredo vazado
 
@@ -95,7 +97,7 @@ Alguém dentro da rede interna (um contêiner comprometido, por exemplo) tenta l
 
 | Defesa | Situação |
 | --- | --- |
-| Toda rota de `telemetry`, `inventory` e `orders` exige token OIDC válido emitido para o painel; só `/health/*` é anônimo; rota inexistente responde 401, igual às protegidas | Já existe (`test_every_route_needs_a_token_and_unknown_routes_look_the_same`) |
+| Toda rota de `telemetry`, `inventory`, `orders` e `audit` exige token OIDC válido emitido para o painel; só `/health/*` é anônimo; rota inexistente responde 401, igual às protegidas | Já existe (`test_every_route_needs_a_token_and_unknown_routes_look_the_same`) |
 | Só RS256, com emissor, audiência e validade conferidos. Recusa token com perfil alterado, `alg none`, HS256 com a chave pública, `kid` ou emissor trocados, validade adulterada e assinatura truncada | Já existe (`test_forged_tokens_are_refused`, `TestVerifier` no Go) |
 | O gRPC do estoque aceita só a identidade do serviço de pedidos (credenciais de cliente, audiência própria); usuários e tokens forjados são recusados | Já existe (`test_grpc_accepts_only_the_orders_service`) |
 | O token do serviço de pedidos não abre as APIs do painel | Já existe (`test_the_service_token_does_not_open_the_panel_apis`) |
