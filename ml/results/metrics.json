@@ -1,0 +1,142 @@
+{
+  "gerado_em": "2026-12-23T20:11:56+00:00",
+  "maquina": {
+    "python": "3.14.11",
+    "arquitetura": "aarch64",
+    "sistema": "Linux",
+    "cpus": 6,
+    "tensorflow": "2.22.1",
+    "keras": "3.16.0"
+  },
+  "dados": {
+    "semente": 20261223,
+    "sequencias": {
+      "treino": 2000,
+      "validacao": 500,
+      "teste": 500
+    },
+    "janelas": {
+      "treino": 62000,
+      "validacao": 15500,
+      "teste": 45500
+    }
+  },
+  "modelo": {
+    "parametros": 11044,
+    "epocas": 25
+  },
+  "tempo_s": {
+    "geracao_dos_dados": 3.0,
+    "treino": 104.9,
+    "total": 126.5
+  },
+  "inferencia_ms_por_janela": 0.0417,
+  "teste": {
+    "acuracia": 0.997934065934066,
+    "por_classe": {
+      "NORMAL": {
+        "precisao": 0.9987064293955179,
+        "sensibilidade": 0.9982178425411469,
+        "f1": 0.9984620761971339,
+        "janelas": 28617
+      },
+      "DOOR_OPEN": {
+        "precisao": 0.9729555698647778,
+        "sensibilidade": 0.9914698162729659,
+        "f1": 0.9821254468638283,
+        "janelas": 1524
+      },
+      "COOLING_FAILURE": {
+        "precisao": 0.9979981315894835,
+        "sensibilidade": 0.9960042621204049,
+        "f1": 0.9970001999866677,
+        "janelas": 7508
+      },
+      "SENSOR_DRIFT": {
+        "precisao": 1.0,
+        "sensibilidade": 1.0,
+        "f1": 1.0,
+        "janelas": 7851
+      }
+    },
+    "matriz": [
+      [
+        28566,
+        37,
+        14,
+        0
+      ],
+      [
+        12,
+        1511,
+        1,
+        0
+      ],
+      [
+        25,
+        5,
+        7478,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        7851
+      ]
+    ]
+  },
+  "alerta": {
+    "regra": "probabilidade >= 0.9 em 2 leituras seguidas",
+    "falha_detectada_em_s": {
+      "n": 125,
+      "mediana": 2.0,
+      "p90": 4.0,
+      "min": 2.0,
+      "max": 6.0
+    },
+    "antecedencia_sobre_a_regra_s": {
+      "n": 125,
+      "mediana": 36.0,
+      "p90": 44.0,
+      "min": 28.0,
+      "max": 52.0
+    },
+    "falhas_detectadas": "125/125",
+    "antes_da_regra": "125/125",
+    "alarme_falso_de_falha": {
+      "NORMAL": "0/125",
+      "DOOR_OPEN": "0/125",
+      "SENSOR_DRIFT": "0/125"
+    },
+    "sensor_descalibrado_detectado_em_s": {
+      "n": 125,
+      "mediana": 2.0,
+      "p90": 2.0,
+      "min": 2.0,
+      "max": 2.0
+    }
+  },
+  "cena_da_demonstracao": {
+    "NORMAL": {
+      "alerta_de_falha_s": null,
+      "inicio_s": null,
+      "regra_abre_s": null
+    },
+    "DOOR_OPEN": {
+      "alerta_de_falha_s": null,
+      "inicio_s": 100.0,
+      "regra_abre_s": null
+    },
+    "COOLING_FAILURE": {
+      "alerta_de_falha_s": 104.0,
+      "inicio_s": 100.0,
+      "regra_abre_s": 140.0
+    },
+    "SENSOR_DRIFT": {
+      "alerta_de_falha_s": null,
+      "inicio_s": 100.0,
+      "regra_abre_s": null
+    }
+  }
+}

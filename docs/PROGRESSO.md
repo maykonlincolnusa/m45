@@ -48,10 +48,18 @@ Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-s
   - estáticos `34 passed`, infraestrutura `17 passed`, aceite `40 passed`.
   - Depois disso, o Docker Desktop fechou no meio dos testes de segurança. O Mac estava sem memória: 8 GB, com 3 GB de swap em uso. O resto da suíte não chegou a rodar.
 
+### Treino do modelo: saída real de `scripts/train.sh` (2026-12-23 17:11, pilha parada)
+
+- Build da imagem com os testes do gerador (4 passed) e treino em 236 s no total.
+- Pico de 947 MiB, medido com `docker stats` a cada 5 s (21 amostras), dentro do limite de 1536 MiB.
+- Acurácia de teste: 99,8%.
+- Falha de refrigeração: 125/125 reconhecidas, mediana de 2 s, antecedência mediana de 36 s sobre a regra, 0 alarme falso.
+- Detalhes em `ml/results/relatorio.md`.
+- Correção no caminho: o `.dockerignore` não deixava os arquivos de `ml/` entrarem no build.
+
 ### Pendente
 
 - Rodar a suíte inteira de novo com o painel novo, inclusive a cena no navegador.
-- Treinar o modelo (`scripts/down.sh`, depois `scripts/train.sh` e `scripts/up.sh`) e publicar o relatório medido.
 - Capturar as imagens das telas (`scripts/demo.sh --screenshots`).
 
 ## Etapa 6: painel e cena completa

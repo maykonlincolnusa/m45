@@ -302,6 +302,22 @@ A soma dos limites de todos os contêineres declarados, com todos os profiles, �
 
 **Ainda sem medição:** vazão e latência de ponta a ponta. O teste de carga MQTT está previsto para a Etapa 7. Até lá, este README não traz número de desempenho.
 
+## Modelo de alerta antecipado (Keras e TensorBoard)
+
+Estudo separado do caminho de decisão ([decisão 0021](docs/decisoes/0021-modelo-de-alerta-antecipado.md)). Uma rede Keras pequena (11.044 parâmetros) lê os últimos 60 s dos dois sensores de uma câmara e diz a situação: normal, porta aberta, falha de refrigeração ou sensor descalibrado. Os dados são **sintéticos**, gerados pela física do próprio simulador com as constantes variando, e o modelo não foi validado com câmara real.
+
+Resultado medido em `scripts/train.sh` (2026-12-23, Apple A18 Pro, contêiner arm64 com 6 CPUs; treino de 104,9 s, pico de 947 MiB):
+
+- acurácia de 99,8% em 500 sequências de teste que o treino não viu;
+- falha de refrigeração reconhecida em 125 de 125 casos, com mediana de 2 s depois do início;
+- **antecedência sobre a regra da telemetria: mediana de 36 s**;
+- nenhum alarme falso de falha em porta aberta, operação normal ou sensor descalibrado (0 de 125 em cada);
+- na cena da demonstração, o alerta vem em 104 s, com a câmara ainda dentro da faixa; a regra abre a excursão em 140 s.
+
+![Cena da demonstração: o modelo alerta antes da regra abrir a excursão](ml/results/cena-da-demonstracao.png)
+
+Relatório completo em [ml/results/relatorio.md](ml/results/relatorio.md), com a matriz de confusão e as curvas de treino. `scripts/tensorboard.sh` abre os registros em <http://127.0.0.1:6006>. O modelo não abre excursão nem aplica quarentena: quem decide continua sendo a regra configurada e a qualidade.
+
 ## Segurança
 
 O modelo de ameaças completo está em [docs/ameacas.md](docs/ameacas.md). O que já existe:

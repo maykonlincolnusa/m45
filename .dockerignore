@@ -10,6 +10,11 @@ services/go/**/*_local*
 services/bff/node_modules/
 !services/web/
 services/web/node_modules/
+!ml/Dockerfile
+!ml/requirements.txt
+!ml/excursion_data.py
+!ml/train.py
+!ml/test_data.py
 services/web/.next/
 services/dotnet/**/bin/
 services/dotnet/**/obj/
