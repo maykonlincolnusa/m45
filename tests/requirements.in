@@ -3,5 +3,6 @@ pytest==9.2.0
 jsonschema==4.26.0
 psycopg[binary]==3.3.11
 httpx==0.29.0
+h2==4.4.1
 paho-mqtt==2.2.0
 kafka-python==3.0.13

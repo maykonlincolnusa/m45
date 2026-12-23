@@ -59,6 +59,15 @@ if [ "$static_only" -eq 0 ]; then
   step "aceite (pytest -m acceptance, perfil demo)"
   compose --profile test run --rm --no-deps tests -m acceptance; ok_or_fail $? "pytest acceptance"
 
+  step "segurança (pytest -m security): portas internas, tokens, entradas hostis, vazamento em respostas"
+  compose --profile test run --rm --no-deps tests -m security; ok_or_fail $? "pytest security"
+
+  step "segurança: portas publicadas na máquina"
+  published="$(docker ps --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --format '{{.Names}} {{.Ports}}' | grep -- '->' || true)"
+  printf '%s\n' "${published:-   (nenhuma)}" | sed 's/^/   /'
+  bad="$(printf '%s\n' "$published" | grep -- '->' | tr ',' '\n' | grep -- '->' | grep -Ev '^ *([a-z0-9-]+ )?127\.0\.0\.1:(3000|4000|8180)->' || true)"
+  [ -z "$bad" ]; ok_or_fail $? "só web, bff e Keycloak, e só em 127.0.0.1"
+
   sim_clock() {
     compose exec -T simulator python -I -c \
       'from datetime import datetime, timezone; print(datetime.now(timezone.utc).isoformat(timespec="milliseconds"))'
@@ -87,6 +96,24 @@ if [ "$static_only" -eq 0 ]; then
   compose --profile test run --rm --no-deps -e TORRE_ORCHESTRATED=1 tests -m inventory_back
   part2=$?
   [ "$part1" -eq 0 ] && [ "$part2" -eq 0 ]; ok_or_fail $? "quarentena aplicada depois da volta do estoque, sem perda"
+
+  step "segurança: nenhum segredo, token ou senha nos logs dos contêineres"
+  logs="$(compose logs --no-color --no-log-prefix 2>/dev/null)"
+  leaks=0
+  while IFS='=' read -r key value; do
+    case "$key" in ''|\#*) continue ;; esac
+    [ "${#value}" -ge 12 ] || continue
+    if printf '%s' "$logs" | grep -qF -- "$value"; then
+      log "   o valor de $key aparece nos logs"
+      leaks=$((leaks + 1))
+    fi
+  done <"$ROOT/.env"
+  for pattern in 'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}' '[Bb]earer [A-Za-z0-9._-]{20,}' 'client_secret=' 'password='; do
+    n="$(printf '%s' "$logs" | grep -Ec -- "$pattern" || true)"
+    if [ "$n" -gt 0 ]; then log "   padrão '$pattern' aparece $n vez(es) nos logs"; leaks=$((leaks + 1)); fi
+  done
+  log "   $(printf '%s\n' "$logs" | wc -l | tr -d ' ') linhas de log varridas"
+  [ "$leaks" -eq 0 ]; ok_or_fail $? "logs sem segredo"
 
   step "arquitetura das imagens em execução ($(docker_arch))"
   check_running_arch; ok_or_fail $? "sem emulação"

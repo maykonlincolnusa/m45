@@ -1,4 +1,4 @@
-# Modelo de ameaças (rascunho, atualizado na Etapa 2)
+# Modelo de ameaças (rascunho, atualizado depois da Etapa 4)
 
 Demonstração técnica com dados simulados. Este documento cresce a cada etapa e fica completo na Etapa 7. "Já existe" quer dizer que foi implementado **e** tem teste automatizado.
 
@@ -8,6 +8,7 @@ Demonstração técnica com dados simulados. Este documento cresce a cada etapa 
 - Integridade do saldo: o que está em quarentena não pode sair.
 - A trilha de auditoria.
 - As credenciais: banco, MQTT, OIDC e o `.env`.
+- Dados de empresas (depositantes, estoque, pedidos, destinos) e de pessoas (usuários e autores de decisões). Aqui são simulados, mas protegidos como se fossem reais ([decisão 0015](decisoes/0015-testes-de-seguranca.md)).
 
 ## 1. Sensor falso
 
@@ -32,12 +33,12 @@ Reentrega do Kafka, reenvio do sensor ou replay malicioso duplicam efeitos.
 
 | Defesa | Situação |
 | --- | --- |
-| Consumidores idempotentes, com tabela de eventos processados | Já existe no estoque (`test_04_the_same_message_three_times_has_a_single_effect`); pedidos e auditoria nas Etapas 4 e 5 |
+| Consumidores idempotentes, com tabela de eventos processados | Já existe no estoque e nos pedidos (`test_04_the_same_message_three_times_has_a_single_effect`, `test_04_the_same_quarantine_three_times_blocks_the_order_once`); auditoria na Etapa 5 |
 | Leituras ordenadas pelo horário do sensor, com o horário de chegada guardado | Já existe (`test_late_and_out_of_order_readings_keep_sensor_time_and_arrival_time`) |
 | Leitura duplicada (mesmo sensor e horário) gravada uma vez | Já existe (`test_duplicate_reading_is_stored_once`) |
 | Telemetria parada com SIGTERM: o broker guarda o que não foi confirmado e reentrega | Já existe (`test_no_reading_is_lost_while_telemetry_was_stopped`) |
-| Chamadas gRPC com chave de idempotência | Etapa 4 (contrato já define `idempotency_key`) |
-| Chave de partição por zona ou pedido, preservando a ordem | Contrato pronto (subject = chave) |
+| Chamadas gRPC com chave de idempotência por versão do pedido | Já existe (`test_05_quarantine_and_shipment_at_the_same_time_100_times`) |
+| Chave de partição por zona ou pedido, preservando a ordem | Já existe (subject = chave; [decisão 0016](decisoes/0016-processamento-de-dados-e-robustez.md)) |
 
 ## 3. Usuário interno
 
@@ -45,7 +46,7 @@ Um operador tenta liberar a quarentena, ou alguém com acesso ao banco altera o 
 
 | Defesa | Situação |
 | --- | --- |
-| Perfis no token OIDC, conferidos no servidor | Já existe no estoque, que valida o próprio token do usuário (`test_07_only_quality_can_decide`); no BFF, Etapa 5 |
+| Perfis no token OIDC, conferidos no servidor | Já existe no estoque e nos pedidos, que validam o próprio token do usuário (`test_07_only_quality_can_decide`, `test_07_order_actions_need_operator_or_manager`); no BFF, Etapa 5 |
 | Justificativa obrigatória e uma única decisão por quarentena, garantida também por gatilho no banco | Já existe (`test_08_decision_without_justification_is_refused`, `test_quality_releases_with_justification_once_and_the_decision_is_published`) |
 | O fim da excursão não libera lote | Já existe (`test_06_end_of_the_excursion_releases_no_lot`) |
 | Um banco por serviço; o papel de um serviço não abre o banco do outro | Já existe (`test_each_service_reaches_only_its_own_database`) |
@@ -88,6 +89,26 @@ O simulador lê a temperatura externa de um boletim meteorológico público ([de
 | Sem resposta, vale o último valor ou 27 °C marcado como "reserva"; nada para | Já existe |
 | O dado externo só muda a física simulada, nunca uma regra de negócio | Já existe |
 
-## 7. APIs internas
+## 7. APIs internas e vazamento de dados
 
-As APIs de `telemetry` e do simulador não têm autenticação de usuário: ficam só na rede interna `backend`, e o BFF é o único cliente previsto (Etapa 5). O controle do simulador exige um segredo próprio (`SIMULATOR_CONTROL_SECRET`), comparado em tempo constante. Na Azure, as APIs internas ficam sem entrada pública.
+Alguém dentro da rede interna (um contêiner comprometido, por exemplo) tenta ler estoque, pedidos ou leituras, forjar um token, ou arrancar detalhe interno de uma mensagem de erro.
+
+| Defesa | Situação |
+| --- | --- |
+| Toda rota de `telemetry`, `inventory` e `orders` exige token OIDC válido emitido para o painel; só `/health/*` é anônimo; rota inexistente responde 401, igual às protegidas | Já existe (`test_every_route_needs_a_token_and_unknown_routes_look_the_same`) |
+| Só RS256, com emissor, audiência e validade conferidos. Recusa token com perfil alterado, `alg none`, HS256 com a chave pública, `kid` ou emissor trocados, validade adulterada e assinatura truncada | Já existe (`test_forged_tokens_are_refused`, `TestVerifier` no Go) |
+| O gRPC do estoque aceita só a identidade do serviço de pedidos (credenciais de cliente, audiência própria); usuários e tokens forjados são recusados | Já existe (`test_grpc_accepts_only_the_orders_service`) |
+| O token do serviço de pedidos não abre as APIs do painel | Já existe (`test_the_service_token_does_not_open_the_panel_apis`) |
+| `/health/ready` anônimo diz só UP ou DOWN; o motivo vai para o log | Já existe (`test_health_is_anonymous_but_says_only_up_or_down`) |
+| Entrada estrita: campo desconhecido, tipo trocado, corpo acima de 64 KB, aninhamento profundo, caractere de controle e escape de terminal são recusados com 4xx | Já existe (`test_hostile_bodies_get_a_clean_4xx`, `test_control_characters_and_terminal_escapes_are_refused`) |
+| Consultas parametrizadas: injeção SQL não devolve nada além do esperado | Já existe (`test_sql_injection_in_queries_returns_nothing_extra`) |
+| Nenhuma resposta revela pilha de exceção, SQL, caminho, versão ou cabeçalho `Server` | Já existe (verificado em todas as respostas dos testes de segurança) |
+| Varredura TCP completa (1 a 65535) de cada contêiner: só as portas da lista abrem | Já existe (`test_only_expected_ports_are_open_inside_the_network`). Ela encontrou o proxy HTTP e o registro de esquemas do Redpanda abertos sem autenticação; os dois foram presos ao próprio contêiner |
+| Rede interna sem rota para a internet | Já existe (`test_the_backend_network_has_no_route_to_the_internet`) |
+| Na máquina, só portas em `127.0.0.1` e só de `web`, `bff` e Keycloak | Já existe (`scripts/test.sh`, lendo as portas publicadas pelo Docker) |
+| Nenhum segredo do `.env`, token JWT, `Bearer` ou senha nos logs de nenhum contêiner | Já existe (`scripts/test.sh`, que mostra só o nome da variável encontrada) |
+| Controle do simulador com segredo próprio, comparado em tempo constante | Já existe (`test_simulator_control_needs_its_secret`) |
+| Análise estática (CodeQL) de C#, Go, Python e dos workflows | Já existe (`.github/workflows/codeql.yml`) |
+| **Kafka (9092) e a API de administração do Redpanda (9644) sem autenticação** | **Lacuna conhecida.** Quem está na rede interna consegue publicar e ler tópicos; os testes de aceite usam isso para injetar eventos. Etapa 7: SASL por serviço e ACL por tópico |
+
+**Limite:** um token válido roubado vale até expirar (5 minutos no Keycloak da demonstração). Revogação imediata depende do provedor OIDC.

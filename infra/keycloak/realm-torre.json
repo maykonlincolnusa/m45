@@ -14,13 +14,24 @@
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 36000,
   "internationalizationEnabled": true,
-  "supportedLocales": ["pt-BR"],
+  "supportedLocales": [
+    "pt-BR"
+  ],
   "defaultLocale": "pt-BR",
   "roles": {
     "realm": [
-      { "name": "operator", "description": "Operador: movimenta estoque, reatende pedidos e confirma saídas" },
-      { "name": "quality", "description": "Qualidade: libera ou reprova lotes em quarentena, com justificativa" },
-      { "name": "manager", "description": "Gestor: acompanha a operação e comanda o simulador" }
+      {
+        "name": "operator",
+        "description": "Operador: movimenta estoque, reatende pedidos e confirma saídas"
+      },
+      {
+        "name": "quality",
+        "description": "Qualidade: libera ou reprova lotes em quarentena, com justificativa"
+      },
+      {
+        "name": "manager",
+        "description": "Gestor: acompanha a operação e comanda o simulador"
+      }
     ]
   },
   "clients": [
@@ -38,8 +49,12 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "frontchannelLogout": true,
-      "redirectUris": ["http://localhost:4000/auth/callback"],
-      "webOrigins": ["http://localhost:3000"],
+      "redirectUris": [
+        "http://localhost:4000/auth/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "http://localhost:3000/*"
@@ -112,6 +127,37 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "torre-orders",
+      "name": "TORRE serviço de pedidos",
+      "description": "Identidade do serviço de pedidos nas chamadas gRPC ao estoque (client credentials). Sem login de pessoa.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OIDC_ORDERS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-torre-inventory",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "torre-inventory",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -122,8 +168,16 @@
       "emailVerified": true,
       "firstName": "Operador",
       "lastName": "Demonstração",
-      "credentials": [{ "type": "password", "value": "${DEMO_OPERATOR_PASSWORD}", "temporary": false }],
-      "realmRoles": ["operator"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_OPERATOR_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "operator"
+      ]
     },
     {
       "username": "qualidade.demo",
@@ -132,8 +186,16 @@
       "emailVerified": true,
       "firstName": "Qualidade",
       "lastName": "Demonstração",
-      "credentials": [{ "type": "password", "value": "${DEMO_QUALITY_PASSWORD}", "temporary": false }],
-      "realmRoles": ["quality"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_QUALITY_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "quality"
+      ]
     },
     {
       "username": "gestor.demo",
@@ -142,8 +204,16 @@
       "emailVerified": true,
       "firstName": "Gestor",
       "lastName": "Demonstração",
-      "credentials": [{ "type": "password", "value": "${DEMO_MANAGER_PASSWORD}", "temporary": false }],
-      "realmRoles": ["manager"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_MANAGER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "manager"
+      ]
     }
   ]
 }

@@ -19,7 +19,7 @@ public sealed record ActionOutcome(int StatusCode, string? Error)
 /// status in the same transaction. gRPC calls carry an idempotency key derived from the order version: a retry
 /// after a failed commit gets the same answer and never applies twice.
 /// </summary>
-public sealed class Workflow(NpgsqlDataSource db, StockService.StockServiceClient stock, ILogger<Workflow> log)
+public sealed class Workflow(NpgsqlDataSource db, StockService.StockServiceClient stock, ServiceToken token, ILogger<Workflow> log)
 {
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(10);
 
@@ -45,7 +45,7 @@ public sealed class Workflow(NpgsqlDataSource db, StockService.StockServiceClien
         var request = new ReserveStockRequest { Context = Context("reserve", order, actor, correlation), OrderId = id.ToString(), OwnerId = order.OwnerId };
         foreach (var line in await Store.LinesAsync(conn, tx, id, ct))
             request.Lines.Add(new ReserveLine { ProductSku = line.ProductSku, Quantity = line.Quantity });
-        var response = await stock.ReserveStockAsync(request, deadline: DateTime.UtcNow.Add(Deadline), cancellationToken: ct);
+        var response = await stock.ReserveStockAsync(request, headers: await token.HeadersAsync(ct), deadline: DateTime.UtcNow.Add(Deadline), cancellationToken: ct);
         switch (response.Result)
         {
             case ReserveResult.Reserved or ReserveResult.AlreadyReserved:
@@ -90,7 +90,7 @@ public sealed class Workflow(NpgsqlDataSource db, StockService.StockServiceClien
                     await stock.ReleaseReservationAsync(new ReleaseReservationRequest
                     {
                         Context = Context("release", order, actor, correlation), ReservationId = reservation.ToString(),
-                    }, deadline: DateTime.UtcNow.Add(Deadline), cancellationToken: ct);
+                    }, headers: await token.HeadersAsync(ct), deadline: DateTime.UtcNow.Add(Deadline), cancellationToken: ct);
                 await Store.ChangeStatusAsync(conn, tx, order, OrderStatus.Cancelled, new BlockReason("CANCELLED_BY_USER"),
                     actor, correlation, null, ct, clearReservation: true);
                 outcome = ActionOutcome.Done;
@@ -118,7 +118,7 @@ public sealed class Workflow(NpgsqlDataSource db, StockService.StockServiceClien
         {
             Context = Context("ship", order, actor, correlation), OrderId = order.Id.ToString(),
             ReservationId = order.ReservationId.Value.ToString(), DockCode = order.DockCode ?? "",
-        }, deadline: DateTime.UtcNow.Add(Deadline), cancellationToken: ct);
+        }, headers: await token.HeadersAsync(ct), deadline: DateTime.UtcNow.Add(Deadline), cancellationToken: ct);
         switch (response.Result)
         {
             case ShipmentResult.Confirmed or ShipmentResult.AlreadyConfirmed:
@@ -156,13 +156,13 @@ public sealed class Workflow(NpgsqlDataSource db, StockService.StockServiceClien
             await stock.ReleaseReservationAsync(new ReleaseReservationRequest
             {
                 Context = Context("release", order, actor, correlation), ReservationId = reservation.ToString(),
-            }, deadline: DateTime.UtcNow.Add(Deadline), cancellationToken: ct);
+            }, headers: await token.HeadersAsync(ct), deadline: DateTime.UtcNow.Add(Deadline), cancellationToken: ct);
 
         var request = new ReserveStockRequest { Context = Context("reserve", order, actor, correlation), OrderId = order.Id.ToString(), OwnerId = order.OwnerId };
         foreach (var line in await Store.LinesAsync(conn, tx, order.Id, ct))
             request.Lines.Add(new ReserveLine { ProductSku = line.ProductSku, Quantity = line.Quantity });
         request.ExcludedLotIds.AddRange(excluded.Select(l => l.ToString()));
-        var response = await stock.ReserveStockAsync(request, deadline: DateTime.UtcNow.Add(Deadline), cancellationToken: ct);
+        var response = await stock.ReserveStockAsync(request, headers: await token.HeadersAsync(ct), deadline: DateTime.UtcNow.Add(Deadline), cancellationToken: ct);
         if (response.Result is not (ReserveResult.Reserved or ReserveResult.AlreadyReserved))
         {
             // The old reservation is gone: the order stays blocked, now for lack of stock, without allocation.

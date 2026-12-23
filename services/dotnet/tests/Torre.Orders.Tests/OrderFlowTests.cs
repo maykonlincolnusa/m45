@@ -84,6 +84,11 @@ public class ValidationTests
     }
 
     [Fact]
+    public void RejectsControlCharactersInText() =>
+        Assert.Contains(Api.Validate(Valid() with { Destination = new Api.DestinationIn("Niterói\u0000\u001b[2J", "RJ", 3303302) }),
+            p => p.StartsWith("destination.city"));
+
+    [Fact]
     public void RejectsMissingBodyAndEmptyLines()
     {
         Assert.NotEmpty(Api.Validate(null));

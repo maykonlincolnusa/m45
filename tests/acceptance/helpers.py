@@ -70,7 +70,7 @@ def sim(command: str, target: str | None = None) -> dict:
 # ------------------------------------------------------------------ telemetry API
 
 def zones() -> dict[str, dict]:
-    r = httpx.get(f"{TELEMETRY}/zones", timeout=5)
+    r = httpx.get(f"{TELEMETRY}/zones", headers=auth(), timeout=5)
     r.raise_for_status()
     return {z["code"]: z for z in r.json()["zones"]}
 
@@ -83,13 +83,13 @@ def excursions(zone_code: str, status: str | None = None) -> list[dict]:
     params = {"zone": zone_code, "limit": 500}
     if status:
         params["status"] = status
-    r = httpx.get(f"{TELEMETRY}/excursions", params=params, timeout=5)
+    r = httpx.get(f"{TELEMETRY}/excursions", params=params, headers=auth(), timeout=5)
     r.raise_for_status()
     return r.json()["excursions"]
 
 
 def stats() -> dict:
-    return httpx.get(f"{TELEMETRY}/stats", timeout=5).json()["sinceStart"]
+    return httpx.get(f"{TELEMETRY}/stats", headers=auth(), timeout=5).json()["sinceStart"]
 
 
 def make_zone_quiet(code: str, timeout: float = 180) -> None:
@@ -231,8 +231,13 @@ def token(username: str) -> str:
     return body["access_token"]
 
 
+def auth(user: str = "gestor.demo") -> dict[str, str]:
+    """Every internal route requires a user token issued to the panel (docs/decisoes/0015)."""
+    return {"Authorization": f"Bearer {token(user)}"}
+
+
 def inv(path: str, **params) -> dict:
-    r = httpx.get(f"{INVENTORY}{path}", params={k: v for k, v in params.items() if v is not None}, timeout=10)
+    r = httpx.get(f"{INVENTORY}{path}", params={k: v for k, v in params.items() if v is not None}, headers=auth(), timeout=10)
     assert r.status_code == 200, f"GET {path}: {r.status_code} {r.text}"
     return r.json()
 
@@ -280,7 +285,7 @@ ORDERS = os.environ.get("ORDERS_URL", "http://orders:8080")
 
 
 def orders_get(path: str, **params) -> dict:
-    r = httpx.get(f"{ORDERS}{path}", params={k: v for k, v in params.items() if v is not None}, timeout=10)
+    r = httpx.get(f"{ORDERS}{path}", params={k: v for k, v in params.items() if v is not None}, headers=auth(), timeout=10)
     assert r.status_code == 200, f"GET {path}: {r.status_code} {r.text}"
     return r.json()
 

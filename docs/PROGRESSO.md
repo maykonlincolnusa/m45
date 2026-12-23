@@ -12,6 +12,104 @@
 | 7. Endurecimento e README | Não iniciada | |
 | 8. Nuvem portável (Kubernetes + Terraform: Azure, AWS, Google Cloud, Oracle Cloud) | Planejada ([0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md)); nenhum recurso em nuvem criado | |
 
+Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-seguranca.md)): ativa desde 2026-12-23, entre as Etapas 4 e 5, e cresce a cada etapa.
+
+## Camada de segurança (entre as Etapas 4 e 5)
+
+### Feito
+
+- **Nenhuma API interna responde sem token.** Telemetria, estoque e pedidos exigem JWT RS256 do Keycloak, com emissor, público (`torre-bff`), expiração e `sub` conferidos. Outro algoritmo (`none`, HS256 com a chave pública) é recusado. Rota desconhecida também devolve 401, para não revelar quais rotas existem.
+- **`/health/live` e `/health/ready` são anônimos e dizem só `UP` ou `DOWN`.** O motivo da falha vai para o log do serviço, não para a resposta.
+- **O gRPC do estoque aceita só o serviço de pedidos.** O token vem do Keycloak por credenciais de cliente (cliente `torre-orders`, público `torre-inventory`) e é renovado 30 s antes de expirar. Token de usuário, mesmo de `manager`, recebe `PERMISSION_DENIED`. Esse token de serviço também não abre as APIs do painel.
+- **Entrada estrita.** O JSON com campo desconhecido é recusado. Texto com caractere de controle (escape de terminal, byte nulo) é recusado na cidade do pedido e na justificativa da qualidade, que aceita só quebra de linha e tabulação.
+- **Redpanda.** O Pandaproxy (8082) e o Schema Registry (8081), que não estavam em uso, ficaram presos ao loopback do contêiner.
+- **Simulador sem o cabeçalho `Server`**, que revelava a versão do Python.
+- **30 testes com o marcador `security`** ([`tests/security/test_security.py`](../tests/security/test_security.py)):
+  - varredura das 65.535 portas TCP de cada contêiner, comparada com uma lista fechada;
+  - rede interna sem rota para a internet;
+  - toda rota com 401 sem token, inclusive as inexistentes;
+  - 9 tokens forjados a partir de um verdadeiro (perfil adulterado, `alg: none` com e sem assinatura, HS256 com a chave pública, `kid` falso, emissor errado, expirado, assinatura truncada, lixo) e 4 cabeçalhos `Authorization` malformados;
+  - gRPC com token de usuário e forjado;
+  - injeção de SQL nos filtros;
+  - corpos hostis (JSON quebrado, não JSON, lista no lugar de objeto, tipo trocado, número gigante, campo desconhecido, 70 KB, 2.000 níveis de aninhamento);
+  - caracteres de controle;
+  - cabeçalhos gigantes e caminhos estranhos;
+  - ids que não são UUID;
+  - segredo do simulador.
+
+  Toda resposta é conferida contra marcadores de vazamento: stack trace, SQL, nome do banco e do driver, caminho de arquivo, nome do framework e as palavras `password` e `secret`. Também não pode haver os cabeçalhos `Server`, `X-Powered-By` e `X-AspNet-Version`.
+- **Dois passos novos no `scripts/test.sh`, fora dos contêineres:**
+  - portas publicadas na máquina: só web, bff e Keycloak, e só em `127.0.0.1`;
+  - logs de todos os contêineres sem nenhum valor do `.env` e sem padrão de JWT, `Bearer`, `client_secret=` ou `password=`. O passo imprime só o nome da chave encontrada, nunca o valor.
+- **CodeQL** no GitHub Actions (`.github/workflows/codeql.yml`): C#, Go, Python e os próprios workflows, com o conjunto `security-extended` e ações fixadas por SHA.
+- **Ameaças:** [`ameacas.md`](ameacas.md) reescrito na parte de APIs internas.
+- **Robustez:** [0016](decisoes/0016-processamento-de-dados-e-robustez.md) registra o que já está aplicado no processamento de dados (log de eventos, idempotência, outbox, ordem por partição) e as lacunas.
+
+### Lacuna conhecida
+
+A porta Kafka 9092 e a API de administração do Redpanda (9644) estão abertas na rede interna sem autenticação. O teste lista as duas como exceção nomeada, não como porta liberada. A correção (SASL e ACL por serviço) está prevista para a Etapa 7.
+
+### Problemas encontrados e corrigidos
+
+1. **A varredura de portas achou 8081 e 8082 do Redpanda abertas sem autenticação.** Ficaram presas ao loopback.
+2. **O contêiner de testes (128 MiB) foi encerrado por falta de memória na varredura.** A primeira versão criava 65.535 tarefas de uma vez; o evento `oom` apareceu em `docker events`. A varredura passou a usar 400 trabalhadores sobre um iterador.
+3. **`/health/ready` devolvia a mensagem de erro interna**, com nome de host e detalhe do banco. Passou a devolver só `DOWN` e registrar o motivo no log.
+4. Um `conftest.py` na pasta de segurança encobria o de `tests/base`, e 6 passos falharam na coleta. O arquivo foi removido.
+
+### Teste: saída real de `scripts/test.sh` (2026-12-23 13:14)
+
+```text
+[13:14:23] == compose: orçamento de memória e portas
+  TOTAL                2176  (teto 3072 MiB, todos os profiles)
+[13:14:23]    ok: check-compose
+[13:14:23]    ok: buf lint
+[13:14:24]    ok: build tests
+[13:14:26] == contratos e seed (pytest -m static)
+====================== 34 passed, 74 deselected in 0.42s =======================
+[13:14:26]    ok: exatamente os 5 tópicos da Fase 1
+[13:14:36] == infraestrutura (pytest -m infra)
+====================== 17 passed, 91 deselected in 7.85s =======================
+[13:14:36] == aceite (pytest -m acceptance, perfil demo)
+================ 24 passed, 84 deselected in 398.41s (0:06:38) =================
+[13:21:15] == segurança (pytest -m security): portas internas, tokens, entradas hostis, vazamento em respostas
+security/test_security.py ..............................                 [100%]
+================= 30 passed, 78 deselected in 77.41s (0:01:17) =================
+[13:22:34] == segurança: portas publicadas na máquina
+   torre-keycloak-1 127.0.0.1:8180->8080/tcp
+[13:22:34]    ok: só web, bff e Keycloak, e só em 127.0.0.1
+[13:23:15]    ok: nenhuma leitura perdida com a telemetria parada
+[13:24:19]    ok: quarentena aplicada depois da volta do estoque, sem perda
+[13:24:19] == segurança: nenhum segredo, token ou senha nos logs dos contêineres
+[13:24:19]    1032 linhas de log varridas
+[13:24:19]    ok: logs sem segredo
+[13:24:21]    ok: sem emulação
+[13:24:23] TODOS OS TESTES PASSARAM
+```
+
+Testes de unidade no build das imagens:
+
+| Imagem | Testes |
+| --- | --- |
+| Go | `TestVerifier` e `TestRequireAuth` passaram |
+| Estoque | 12/12 |
+| Pedidos | 31/31 |
+
+Memória (`docker stats --no-stream`, último passo do mesmo `scripts/test.sh`):
+
+| Contêiner | Em uso | Limite |
+| --- | --- | --- |
+| keycloak | 576 MiB | 640 MiB |
+| postgres | 140 MiB | 320 MiB |
+| orders | 137 MiB | 192 MiB |
+| inventory | 119 MiB | 192 MiB |
+| redpanda | 100 MiB | 448 MiB |
+| simulator | 42 MiB | 64 MiB |
+| telemetry | 12 MiB | 64 MiB |
+| mosquitto | 4 MiB | 32 MiB |
+| **Total** | **1131 MiB** | soma dos limites: 2176 MiB (teto 3072) |
+
+O Keycloak usa 90% do limite (era 511 MiB na Etapa 4): os testes de segurança emitem dezenas de tokens. O heap está limitado a 320 MiB. O pico será medido na Etapa 7, antes de mexer no limite.
+
 ## Etapa 4: pedidos
 
 ### Feito

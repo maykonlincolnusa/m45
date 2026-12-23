@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -55,6 +56,12 @@ func run(log *slog.Logger) error {
 	profile := e.Optional("TELEMETRY_PROFILE", "padrao")
 	seedPath := e.Optional("SEED_PATH", "/seed/warehouse.json")
 	httpAddr := e.Optional("HTTP_ADDR", ":8080")
+	oidcIssuer := e.Required("OIDC_ISSUER")
+	oidc := platform.OIDCConfig{
+		Issuer:      oidcIssuer,
+		MetadataURL: e.Optional("OIDC_METADATA_URL", strings.TrimSuffix(oidcIssuer, "/")+"/.well-known/openid-configuration"),
+		Audience:    e.Optional("OIDC_AUDIENCE", "torre-bff"),
+	}
 	evalEvery := e.Duration("EVAL_INTERVAL", time.Second)
 	snapshotEvery := e.Duration("SNAPSHOT_INTERVAL", 5*time.Second)
 	if err := e.Err(); err != nil {
@@ -131,8 +138,9 @@ func run(log *slog.Logger) error {
 		}},
 	})
 	(&telemetry.API{Pool: pool, Reg: reg, Ingest: ingest, Now: now}).Register(mux)
+	verifier := platform.NewVerifier(oidc, log)
 	srv := &http.Server{
-		Addr: httpAddr, Handler: mux,
+		Addr: httpAddr, Handler: verifier.RequireAuth(mux),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second,
 		MaxHeaderBytes: 16 << 10,
 	}

@@ -180,6 +180,7 @@ Tudo roda em contêiner, com o mesmo comando local e no CI:
 | Unitários | Rodam dentro do build de cada imagem. Exemplos: regra de excursão em Go, física do simulador em Python. Se falharem, a imagem não é gerada |
 | Aceite | Cenários de ponta a ponta contra a pilha no ar |
 | Reinício | Para a telemetria com SIGTERM enquanto os sensores publicam, religa e confere que nenhuma leitura se perdeu |
+| Segurança | Portas, rede, token em toda rota, tokens forjados, gRPC só para o serviço de pedidos, entradas hostis, respostas sem detalhe interno, logs sem segredo ([0015](docs/decisoes/0015-testes-de-seguranca.md)) |
 
 ### Critérios de aceite da Fase 1
 
@@ -264,9 +265,22 @@ O modelo de ameaças completo está em [docs/ameacas.md](docs/ameacas.md). O que
   - sem acesso anônimo, com credencial por sensor e ACL que prende cada sensor ao próprio tópico;
   - a telemetria revalida cada mensagem: identificador igual ao do tópico, faixa física plausível e horário coerente.
 - **Banco:** papel de serviço sem permissão de criar tabela, e a trilha de auditoria só com `INSERT` e `SELECT`.
+- **APIs internas** ([decisão 0015](docs/decisoes/0015-testes-de-seguranca.md)):
+  - toda rota de telemetria, estoque e pedidos exige token OIDC válido, mesmo dentro da rede interna; só `/health` é anônimo e diz apenas UP ou DOWN;
+  - só RS256, com emissor, audiência e validade conferidos; tokens forjados ou adulterados são recusados;
+  - o gRPC do estoque aceita só a identidade do serviço de pedidos;
+  - entrada estrita (campo desconhecido, caractere de controle e corpo acima de 64 KB são recusados) e nenhuma resposta revela pilha, SQL, caminho ou versão.
+- **Testes de segurança** a cada execução do `scripts/test.sh`, contra a pilha no ar:
+  - varredura TCP completa (1 a 65535) de cada contêiner, que só pode encontrar as portas esperadas;
+  - rede interna sem rota para a internet;
+  - tokens forjados, injeção SQL e entradas hostis;
+  - portas publicadas na máquina, conferidas no Docker;
+  - nenhum segredo do `.env`, token ou senha nos logs de nenhum contêiner.
+- **Lacuna conhecida:** o Kafka e a API de administração do Redpanda ainda não têm autenticação dentro da rede interna. Fica para a Etapa 7 (SASL por serviço e ACL por tópico).
 - **Cadeia de suprimentos:**
   - versões exatas, imagens fixadas por digest e GitHub Actions fixadas por SHA;
   - Trivy no repositório e em cada imagem construída;
+  - CodeQL (análise estática) de C#, Go, Python e dos workflows;
   - os testes unitários rodam dentro do build.
 
 ## Dados públicos reais
@@ -318,7 +332,8 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
   - [0012](docs/decisoes/0012-decisao-da-qualidade-no-estoque.md) decisão da qualidade validada no próprio estoque;
   - [0013](docs/decisoes/0013-pedidos-bloqueio-e-reatendimento.md) bloqueio, desbloqueio e reatendimento de pedidos;
   - [0014](docs/decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md) nuvem portável: Kubernetes e Terraform para Azure, AWS, Google Cloud e Oracle Cloud;
-  - [0015](docs/decisoes/0015-testes-de-seguranca.md) testes de segurança contra vazamento de dados.
+  - [0015](docs/decisoes/0015-testes-de-seguranca.md) testes de segurança contra vazamento de dados;
+  - [0016](docs/decisoes/0016-processamento-de-dados-e-robustez.md) processamento de dados e robustez sob volume.
 
 ## Roteiro
 

@@ -76,6 +76,14 @@ A regra do projeto é consultar a versão estável atual de cada dependência e 
 
 O NuGet restaura com `packages.lock.json` e `--locked-mode` no build da imagem.
 
+### Atualizações da camada de segurança (depois da Etapa 4)
+
+| Item | Versão fixada | Observação |
+| --- | --- | --- |
+| `github.com/golang-jwt/jwt/v5` | v5.4.0 | Validação do token na telemetria; consultada em `proxy.golang.org` |
+| `h2` (testes) | 4.4.1 | HTTP/2 sem TLS, para testar o gRPC do estoque; dependências `hpack` 4.2.0 e `hyperframe` 6.2.1 (`pypi.org`) |
+| `github/codeql-action` | v4.39.7 (`536ab0cf61cdc964bbc218ac93b5274e7c297b2c`) | Fixada por SHA; consultada na API de tags do GitHub |
+
 ## Consequências
 
 - As versões de patch podem andar entre hoje e a etapa que usa cada dependência. Ao introduzir uma dependência, a versão é conferida de novo e qualquer mudança é anotada aqui.

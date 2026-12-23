@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -27,7 +28,9 @@ func RegisterHealth(mux *http.ServeMux, checks []Check) {
 		status := http.StatusOK
 		for _, c := range checks {
 			if err := c.Fn(ctx); err != nil {
-				result[c.Name] = err.Error()
+				// Anonymous endpoint: only UP/DOWN here, the reason goes to the log.
+				result[c.Name] = "DOWN"
+				slog.Warn("prontidão: dependência indisponível", "check", c.Name, "err", err)
 				status = http.StatusServiceUnavailable
 			} else {
 				result[c.Name] = "UP"

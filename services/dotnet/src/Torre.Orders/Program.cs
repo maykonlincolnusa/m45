@@ -1,4 +1,5 @@
 using Grpc.Net.Client;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.IdentityModel.Tokens;
@@ -14,6 +15,9 @@ var kafka = KafkaSettings.FromEnv(env);
 var oidcIssuer = env.Required("OIDC_ISSUER");
 var oidcMetadata = env.Optional("OIDC_METADATA_URL", oidcIssuer.TrimEnd('/') + "/.well-known/openid-configuration");
 var oidcAudience = env.Optional("OIDC_AUDIENCE", "torre-bff");
+var tokenUrl = env.Optional("OIDC_TOKEN_URL", oidcIssuer.TrimEnd('/') + "/protocol/openid-connect/token");
+var clientId = env.Optional("OIDC_CLIENT_ID", "torre-orders");
+var clientSecret = env.Required("OIDC_CLIENT_SECRET");
 var oidcRequireHttps = env.Bool("OIDC_REQUIRE_HTTPS_METADATA", false);
 var httpPort = env.Int("HTTP_PORT", 8080, 1, 65535);
 var inventoryGrpc = env.Optional("INVENTORY_GRPC_URL", "http://inventory:8081");
@@ -38,12 +42,18 @@ builder.WebHost.ConfigureKestrel(k =>
     k.Limits.MaxRequestBodySize = 64 * 1024;
 });
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(12));
+// Strict input: a field the API does not know is an error, not silently ignored.
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow);
 
 var db = Database.FromUrl(databaseUrl, "torre-orders", poolSize);
 var contracts = ContractValidator.Load(contractsDir);
 builder.Services.AddSingleton(db);
 builder.Services.AddSingleton(contracts);
-// Plain HTTP/2 inside the backend network (h2c); in the cloud the URL carries https.
+// The orders service authenticates to the inventory with its own token (client credentials), sent in the
+// headers of every call (Workflow). Plain HTTP/2 inside the backend network (h2c); in the cloud the URL is
+// https and the token travels inside TLS.
+builder.Services.AddSingleton(sp => new ServiceToken(tokenUrl, clientId, clientSecret, sp.GetRequiredService<ILogger<ServiceToken>>()));
 builder.Services.AddSingleton(_ => GrpcChannel.ForAddress(inventoryGrpc, new GrpcChannelOptions
 {
     MaxReceiveMessageSize = 1024 * 1024,
@@ -67,13 +77,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     {
         ValidIssuer = oidcIssuer,
         ValidAudience = oidcAudience,
+        ValidAlgorithms = ["RS256"],
         RoleClaimType = "roles",
         NameClaimType = "preferred_username",
         ClockSkew = TimeSpan.FromSeconds(30),
     };
 });
+// Every route needs a user token issued to the panel; health checks are the only anonymous routes.
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy("operations", p => p.RequireAuthenticatedUser().RequireRole("operator", "manager"));
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireClaim("aud", oidcAudience).Build())
+    .AddPolicy("operations", p => p.RequireAuthenticatedUser().RequireClaim("aud", oidcAudience).RequireRole("operator", "manager"));
 
 builder.Services.AddSingleton(sp => new OutboxPublisher(db, kafka, "torre-orders-outbox", 0x746F7272_6F726472,
     sp.GetRequiredService<ILogger<OutboxPublisher>>()));

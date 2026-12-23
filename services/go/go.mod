@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/eclipse/paho.mqtt.golang v1.5.2
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/twmb/franz-go v1.22.5

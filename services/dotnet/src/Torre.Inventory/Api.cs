@@ -85,7 +85,7 @@ public static class Api
             if (body.Decision is not ("RELEASED" or "REJECTED"))
                 return Results.BadRequest(new { error = "decision deve ser RELEASED (liberar) ou REJECTED (reprovar)" });
             var justification = body.Justification?.Trim() ?? "";
-            if (justification.Length < 10 || justification.Length > 2000)
+            if (justification.Length < 10 || justification.Length > 2000 || justification.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))
                 return Results.BadRequest(new { error = "justificativa obrigatória, entre 10 e 2000 caracteres" });
             var actorId = user.FindFirst("sub")?.Value;
             var actorName = user.FindFirst("preferred_username")?.Value ?? user.FindFirst("name")?.Value;

@@ -105,6 +105,10 @@ services:
       - --advertise-kafka-addr=internal://redpanda:9092
       - --rpc-addr=0.0.0.0:33145
       - --advertise-rpc-addr=redpanda:33145
+      # HTTP proxy and schema registry are not used by TORRE and have no authentication:
+      # reachable only from inside the container (docs/decisoes/0015).
+      - --pandaproxy-addr=127.0.0.1:8082
+      - --schema-registry-addr=127.0.0.1:8081
     volumes:
       - redpanda-data:/var/lib/redpanda/data
     networks: [backend]
@@ -195,6 +199,7 @@ services:
       # Placeholders resolved while importing infra/keycloak/realm-torre.json
       OIDC_BFF_CLIENT_SECRET: ${OIDC_BFF_CLIENT_SECRET:?}
       OIDC_TESTS_CLIENT_SECRET: ${OIDC_TESTS_CLIENT_SECRET:?}
+      OIDC_ORDERS_CLIENT_SECRET: ${OIDC_ORDERS_CLIENT_SECRET:?}
       DEMO_OPERATOR_PASSWORD: ${DEMO_OPERATOR_PASSWORD:?}
       DEMO_QUALITY_PASSWORD: ${DEMO_QUALITY_PASSWORD:?}
       DEMO_MANAGER_PASSWORD: ${DEMO_MANAGER_PASSWORD:?}
@@ -267,6 +272,9 @@ services:
       MQTT_PASSWORD: ${MQTT_TELEMETRY_PASSWORD:?}
       MQTT_CLIENT_ID: torre-telemetry
       TELEMETRY_PROFILE: ${TELEMETRY_PROFILE:-padrao}
+      OIDC_ISSUER: http://localhost:8180/realms/torre
+      OIDC_METADATA_URL: http://keycloak:8080/realms/torre/.well-known/openid-configuration
+      OIDC_AUDIENCE: torre-bff
     networks: [backend]
     depends_on:
       migrate:
@@ -274,6 +282,8 @@ services:
       kafka-init:
         condition: service_completed_successfully
       mosquitto:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "/service", "healthcheck"]
@@ -347,6 +357,9 @@ services:
       KAFKA_SASL_MECHANISM: ""
       KAFKA_TLS: "false"
       INVENTORY_GRPC_URL: http://inventory:8081
+      OIDC_TOKEN_URL: http://keycloak:8080/realms/torre/protocol/openid-connect/token
+      OIDC_CLIENT_ID: torre-orders
+      OIDC_CLIENT_SECRET: ${OIDC_ORDERS_CLIENT_SECRET:?}
       OIDC_ISSUER: http://localhost:8180/realms/torre
       OIDC_METADATA_URL: http://keycloak:8080/realms/torre/.well-known/openid-configuration
       OIDC_AUDIENCE: torre-bff

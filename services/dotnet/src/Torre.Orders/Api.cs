@@ -67,7 +67,8 @@ public static partial class Api
         if (d is null) problems.Add("destination obrigatório");
         else
         {
-            if (string.IsNullOrWhiteSpace(d.City) || d.City.Trim().Length > 80) problems.Add("destination.city de 1 a 80 caracteres");
+            if (string.IsNullOrWhiteSpace(d.City) || d.City.Trim().Length > 80 || d.City.Any(char.IsControl))
+                problems.Add("destination.city de 1 a 80 caracteres, sem caractere de controle");
             if (d.State is null || !StatePattern().IsMatch(d.State)) problems.Add("destination.state com 2 letras maiúsculas");
             if (d.IbgeCode is null or < 1000000 or > 9999999) problems.Add("destination.ibgeCode com 7 dígitos");
         }

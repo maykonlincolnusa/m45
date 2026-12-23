@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
 
 namespace Torre.Messaging;
 
@@ -9,11 +10,14 @@ public sealed record ReadinessCheck(string Name, Func<CancellationToken, Task<st
 
 public static class Health
 {
-    /// <summary>/health/live: the process answers. /health/ready: every dependency is reachable.</summary>
+    /// <summary>
+    /// /health/live: the process answers. /health/ready: every dependency is reachable. Both are anonymous
+    /// (the orchestrator calls them), so they say only UP or DOWN per check; the reason goes to the log.
+    /// </summary>
     public static void MapTorreHealth(this IEndpointRouteBuilder app, params ReadinessCheck[] checks)
     {
-        app.MapGet("/health/live", () => Results.Json(new { status = "UP" }));
-        app.MapGet("/health/ready", async (CancellationToken requestAborted) =>
+        app.MapGet("/health/live", () => Results.Json(new { status = "UP" })).AllowAnonymous();
+        app.MapGet("/health/ready", async (ILoggerFactory logs, CancellationToken requestAborted) =>
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(requestAborted);
             cts.CancelAfter(TimeSpan.FromSeconds(2));
@@ -24,12 +28,13 @@ public static class Health
                 string? problem;
                 try { problem = await check.Check(cts.Token); }
                 catch (Exception ex) { problem = ex.Message; }
-                result[check.Name] = problem ?? "UP";
+                result[check.Name] = problem is null ? "UP" : "DOWN";
+                if (problem is not null) logs.CreateLogger("health").LogWarning("prontidão: {Check} indisponível: {Problem}", check.Name, problem);
                 ok &= problem is null;
             }
             return Results.Json(new { status = ok ? "UP" : "DOWN", checks = result },
                 statusCode: ok ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
-        });
+        }).AllowAnonymous();
     }
 
     /// <summary>Container healthcheck (chiseled images have no shell or curl).</summary>

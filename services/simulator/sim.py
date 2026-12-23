@@ -298,6 +298,11 @@ def make_handler(sim: Simulator, secret: str):
         server_version = "torre-simulator"
         sys_version = ""
 
+        def send_response(self, code, message=None):  # no Server header: nothing about the software leaks
+            self.log_request(code)
+            self.send_response_only(code, message)
+            self.send_header("Date", self.date_time_string())
+
         def log_message(self, fmt, *args):  # quiet access log
             pass
 
