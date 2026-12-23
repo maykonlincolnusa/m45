@@ -107,6 +107,8 @@ Os 17 testes de infraestrutura cobrem:
 - cada usuário de demonstração recebe exatamente o seu perfil;
 - senha errada sem token, e o cliente do BFF sem *password grant*.
 
+**Subida do zero em clone novo** (prévia do aceite 12, 2026-12-23 10:56): `git clone` numa pasta temporária, sem `.env` e sem imagens locais, seguido de `scripts/reset.sh --yes` e `scripts/test.sh`. Resultado: `.env criado com 24 segredos aleatórios`, tudo saudável em 55 s e `TODOS OS TESTES PASSARAM` (33 estáticos e 17 de infraestrutura). Ressalva: o cache de build do Docker estava aquecido, então não foi um build "a frio".
+
 Teste negativo do `check-compose.sh`, numa cópia com porta em `0.0.0.0` e limite estourado: reprovou as duas coisas (`exit=1`).
 
 Trivy no repositório: 0 achados HIGH/CRITICAL. Nas imagens: PostgreSQL com 0; Keycloak com 7 HIGH, todos ainda sem correção publicada (ver [0008](decisoes/0008-seguranca-das-imagens.md)).
