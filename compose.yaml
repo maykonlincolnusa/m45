@@ -1,0 +1,237 @@
+# TORRE, Phase 1. Memory limits per container; the sum over ALL profiles must stay <= 3072 MiB
+# (docs/decisoes/0002, checked by scripts/check-compose.sh). Build one image at a time:
+# COMPOSE_PARALLEL_LIMIT=1 (set by scripts/lib.sh).
+name: torre
+
+x-hardening: &hardening
+  restart: on-failure:5
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging:
+    driver: json-file
+    options:
+      max-size: "5m"
+      max-file: "2"
+
+networks:
+  # Internal network: no route to the outside world.
+  backend:
+    internal: true
+  # Edge network: only containers that publish a port on 127.0.0.1.
+  edge: {}
+
+volumes:
+  pg-data:
+  redpanda-data:
+
+services:
+  postgres:
+    <<: *hardening
+    build:
+      context: ./infra/postgres
+    image: torre/postgres:18-ts2.24.0-local
+    user: "70:70"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,uid=70,gid=70
+      - /var/run/postgresql:size=1m,uid=70,gid=70
+    mem_limit: 320m
+    memswap_limit: 320m
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=timescaledb
+      - -c
+      - timescaledb.telemetry_level=off
+      - -c
+      - timescaledb.max_background_workers=4
+      - -c
+      - max_worker_processes=8
+      - -c
+      - max_connections=60
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=192MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - password_encryption=scram-sha-256
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?run scripts/gen-env.sh}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      PG_INVENTORY_OWNER_PASSWORD: ${PG_INVENTORY_OWNER_PASSWORD:?}
+      PG_INVENTORY_APP_PASSWORD: ${PG_INVENTORY_APP_PASSWORD:?}
+      PG_ORDERS_OWNER_PASSWORD: ${PG_ORDERS_OWNER_PASSWORD:?}
+      PG_ORDERS_APP_PASSWORD: ${PG_ORDERS_APP_PASSWORD:?}
+      PG_TELEMETRY_OWNER_PASSWORD: ${PG_TELEMETRY_OWNER_PASSWORD:?}
+      PG_TELEMETRY_APP_PASSWORD: ${PG_TELEMETRY_APP_PASSWORD:?}
+      PG_AUDIT_OWNER_PASSWORD: ${PG_AUDIT_OWNER_PASSWORD:?}
+      PG_AUDIT_APP_PASSWORD: ${PG_AUDIT_APP_PASSWORD:?}
+      PG_KEYCLOAK_PASSWORD: ${PG_KEYCLOAK_PASSWORD:?}
+    volumes:
+      - pg-data:/var/lib/postgresql
+    networks: [backend]
+    healthcheck:
+      # TCP only: during first-time init the server listens on the socket only, so this waits for init to finish.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+  redpanda:
+    <<: *hardening
+    image: redpandadata/redpanda:v26.3.2@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd
+    mem_limit: 448m
+    memswap_limit: 448m
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=320M
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --default-log-level=warn
+      - --kafka-addr=internal://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9092
+      - --rpc-addr=0.0.0.0:33145
+      - --advertise-rpc-addr=redpanda:33145
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -Eq 'Healthy:.+true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  kafka-init:
+    <<: *hardening
+    restart: "no"
+    image: redpandadata/redpanda:v26.3.2@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd
+    entrypoint: ["/bin/bash", "/init/create-topics.sh"]
+    environment:
+      HOME: /tmp
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m
+    mem_limit: 64m
+    memswap_limit: 64m
+    volumes:
+      - ./infra/redpanda/create-topics.sh:/init/create-topics.sh:ro
+    networks: [backend]
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  mosquitto:
+    <<: *hardening
+    image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+    user: "1883:1883"
+    entrypoint: ["/bin/sh", "/torre/entrypoint.sh"]
+    read_only: true
+    tmpfs:
+      - /mosquitto/run:size=1m,uid=1883,gid=1883,mode=0700
+      - /tmp:size=1m,uid=1883,gid=1883,mode=0700
+    mem_limit: 32m
+    memswap_limit: 32m
+    environment:
+      MQTT_SENSORS: cf01-s1 cf01-s2 cf02-s1 cf02-s2 seca-s1 seca-s2
+      MQTT_TELEMETRY_PASSWORD: ${MQTT_TELEMETRY_PASSWORD:?}
+      MQTT_PROBE_PASSWORD: ${MQTT_PROBE_PASSWORD:?}
+      MQTT_SENSOR_CF01_S1_PASSWORD: ${MQTT_SENSOR_CF01_S1_PASSWORD:?}
+      MQTT_SENSOR_CF01_S2_PASSWORD: ${MQTT_SENSOR_CF01_S2_PASSWORD:?}
+      MQTT_SENSOR_CF02_S1_PASSWORD: ${MQTT_SENSOR_CF02_S1_PASSWORD:?}
+      MQTT_SENSOR_CF02_S2_PASSWORD: ${MQTT_SENSOR_CF02_S2_PASSWORD:?}
+      MQTT_SENSOR_SECA_S1_PASSWORD: ${MQTT_SENSOR_SECA_S1_PASSWORD:?}
+      MQTT_SENSOR_SECA_S2_PASSWORD: ${MQTT_SENSOR_SECA_S2_PASSWORD:?}
+    volumes:
+      - ./infra/mosquitto/entrypoint.sh:/torre/entrypoint.sh:ro
+      - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./infra/mosquitto/acl:/mosquitto/config/acl:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -u probe -P \"$$MQTT_PROBE_PASSWORD\" -t '$$SYS/broker/uptime' -C 1 -W 5 >/dev/null"]
+      interval: 10s
+      timeout: 8s
+      retries: 10
+      start_period: 5s
+
+  keycloak:
+    <<: *hardening
+    build:
+      context: ./infra/keycloak
+    image: torre/keycloak:26.8.4-local
+    command: ["start", "--optimized", "--import-realm"]
+    read_only: true
+    tmpfs:
+      - /opt/keycloak/data/tmp:size=64m,uid=1000,gid=0
+      - /tmp:size=32m,uid=1000,gid=0
+    mem_limit: 640m
+    memswap_limit: 640m
+    environment:
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${PG_KEYCLOAK_PASSWORD:?}
+      KC_DB_POOL_MAX_SIZE: "10"
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_CACHE: local
+      KC_LOG_LEVEL: info
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx320m
+      # Placeholders resolved while importing infra/keycloak/realm-torre.json
+      OIDC_BFF_CLIENT_SECRET: ${OIDC_BFF_CLIENT_SECRET:?}
+      OIDC_TESTS_CLIENT_SECRET: ${OIDC_TESTS_CLIENT_SECRET:?}
+      DEMO_OPERATOR_PASSWORD: ${DEMO_OPERATOR_PASSWORD:?}
+      DEMO_QUALITY_PASSWORD: ${DEMO_QUALITY_PASSWORD:?}
+      DEMO_MANAGER_PASSWORD: ${DEMO_MANAGER_PASSWORD:?}
+    ports:
+      - "127.0.0.1:8180:8080"
+    networks: [backend, edge]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # The image has bash but no curl: query the management port through /dev/tcp.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"status": *"UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  # Acceptance and infrastructure tests (pytest). Only with --profile test.
+  tests:
+    profiles: ["test"]
+    <<: *hardening
+    restart: "no"
+    build:
+      context: ./tests
+    image: torre/tests:local
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    mem_limit: 128m
+    memswap_limit: 128m
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./contracts:/work/contracts:ro
+      - ./seed:/work/seed:ro
+    networks: [backend]

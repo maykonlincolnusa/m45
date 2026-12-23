@@ -37,6 +37,12 @@ O teto de 3072 MiB vale para a **soma de todos os contêineres declarados, com t
 - As imagens são construídas uma de cada vez (`COMPOSE_PARALLEL_LIMIT=1`) e **antes** de subir a pilha, porque o build do Next.js e do .NET usa memória da VM fora dos limites do compose.
 - Se o Keycloak não couber em 640 MiB, primeiro proponho um provedor OIDC mais leve, com números medidos, e só troco depois do seu ok.
 
+## Medições
+
+| Data | Etapa | keycloak | redpanda | postgres | mosquitto | Total em uso | Soma dos limites (todos os profiles) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-23 | 1 | 497 MiB | 111 MiB | 103 MiB | 3 MiB | 714 MiB | 1632 MiB |
+
 ## Consequências
 
 - A margem é pequena: qualquer serviço que crescer exige cortar outro ou rever o orçamento com você.

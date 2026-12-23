@@ -1,0 +1,98 @@
+[
+  {
+    "specversion": "1.0",
+    "id": "1c7a4b2f-9d3e-4f60-8b21-222222222201",
+    "type": "torre.inventory.quarantine.applied.v1",
+    "source": "/torre/inventory",
+    "time": "2026-12-23T13:05:31.400Z",
+    "subject": "CF-01",
+    "correlationid": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+    "causationid": "0b6f3a1e-8c2d-4e5f-9a10-111111111101",
+    "datacontenttype": "application/json",
+    "data": {
+      "excursionId": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+      "zoneCode": "CF-01",
+      "reason": "TEMPERATURE_EXCURSION",
+      "appliedAt": "2026-12-23T13:05:31.380Z",
+      "holds": [
+        {
+          "holdId": "3e8b5c3a-0e4f-4071-9c32-333333333301",
+          "lotId": "4f9c6d4b-1f50-4182-8d43-444444444401",
+          "lotNumber": "CRV-2026-014",
+          "productSku": "RF-CRIO-10",
+          "ownerId": "DEP-ALFA",
+          "positionCode": "CF-01-A-01-1",
+          "quantity": 120
+        }
+      ]
+    }
+  },
+  {
+    "specversion": "1.0",
+    "id": "1c7a4b2f-9d3e-4f60-8b21-222222222202",
+    "type": "torre.inventory.quarantine.decided.v1",
+    "source": "/torre/inventory",
+    "time": "2026-12-23T14:10:00.000Z",
+    "subject": "CF-01",
+    "correlationid": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+    "datacontenttype": "application/json",
+    "data": {
+      "holdId": "3e8b5c3a-0e4f-4071-9c32-333333333301",
+      "excursionId": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+      "zoneCode": "CF-01",
+      "lotId": "4f9c6d4b-1f50-4182-8d43-444444444401",
+      "lotNumber": "CRV-2026-014",
+      "ownerId": "DEP-ALFA",
+      "decision": "REJECTED",
+      "justification": "Pico de 11,2 °C por 7 minutos; lote reprovado conforme análise da qualidade (demonstração).",
+      "decidedBy": { "kind": "user", "id": "b1d2e3f4-0000-4000-8000-000000000002", "name": "qualidade.demo", "roles": ["quality"] },
+      "decidedAt": "2026-12-23T14:10:00.000Z"
+    }
+  },
+  {
+    "specversion": "1.0",
+    "id": "1c7a4b2f-9d3e-4f60-8b21-222222222203",
+    "type": "torre.inventory.shipment.flagged.v1",
+    "source": "/torre/inventory",
+    "time": "2026-12-23T13:05:31.500Z",
+    "subject": "CF-01",
+    "correlationid": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+    "datacontenttype": "application/json",
+    "data": {
+      "flag": "SHIPPED_DURING_EXCURSION",
+      "excursionId": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+      "zoneCode": "CF-01",
+      "orderId": "5a0d7e5c-2061-4293-9e54-555555555501",
+      "lotId": "4f9c6d4b-1f50-4182-8d43-444444444402",
+      "lotNumber": "INS-2026-007",
+      "ownerId": "DEP-BETA",
+      "quantity": 10,
+      "shippedAt": "2026-12-23T13:05:12.000Z",
+      "firstOutOfRangeAt": "2026-12-23T13:05:00.000Z"
+    }
+  },
+  {
+    "specversion": "1.0",
+    "id": "1c7a4b2f-9d3e-4f60-8b21-222222222204",
+    "type": "torre.inventory.movement.recorded.v1",
+    "source": "/torre/inventory",
+    "time": "2026-12-23T13:05:12.010Z",
+    "subject": "CF-01",
+    "correlationid": "6b2c3d4e-5f60-4718-8293-a4b5c6d7e801",
+    "datacontenttype": "application/json",
+    "data": {
+      "movementId": "6b2c3d4e-5f60-4718-8293-a4b5c6d7e802",
+      "type": "SHIPMENT",
+      "lotId": "4f9c6d4b-1f50-4182-8d43-444444444402",
+      "lotNumber": "INS-2026-007",
+      "productSku": "RF-INSU-03",
+      "ownerId": "DEP-BETA",
+      "positionCode": "CF-01-A-02-1",
+      "zoneCode": "CF-01",
+      "quantityDelta": -10,
+      "reference": { "kind": "ORDER", "id": "5a0d7e5c-2061-4293-9e54-555555555501" },
+      "recordedAt": "2026-12-23T13:05:12.000Z",
+      "recordedBy": { "kind": "user", "id": "b1d2e3f4-0000-4000-8000-000000000001", "name": "operador.demo", "roles": ["operator"] }
+    }
+  }
+]

@@ -1,0 +1,79 @@
+# TORRE CI. Every third-party step is pinned: actions by full commit SHA, images by digest
+# (Trivy tag hijack of March 2026, GHSA-69fq-xp46-6x23; docs/decisoes/0001).
+# The CI builds linux/amd64 on GitHub runners; the Mac builds linux/arm64 locally.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COMPOSE_PARALLEL_LIMIT: "1"
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  static:
+    name: Segredos, varredura e testes estáticos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: gitleaks (todo o histórico)
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/repo:ro" "$GITLEAKS_IMAGE" \
+            git /repo --redact --verbose --exit-code 1
+
+      - name: trivy (dependências, segredos e configuração do repositório)
+        run: |
+          docker run --rm -v "$PWD:/src:ro" "$TRIVY_IMAGE" fs --quiet \
+            --scanners vuln,secret,misconfig --severity HIGH,CRITICAL \
+            --skip-dirs /src/.git --exit-code 1 /src
+
+      - name: testes estáticos (compose, protobuf, contratos, seed)
+        run: scripts/test.sh --static
+
+  stack:
+    name: Subida completa e testes de infraestrutura
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: gerar .env com segredos aleatórios (só nesta execução)
+        run: scripts/gen-env.sh
+
+      - name: subir
+        run: scripts/up.sh
+
+      - name: testes
+        run: scripts/test.sh
+
+      - name: trivy nas imagens construídas (falha se houver correção disponível não aplicada)
+        run: |
+          for img in torre/postgres:18-ts2.24.0-local torre/keycloak:26.8.4-local; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro "$TRIVY_IMAGE" image --quiet \
+              --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$img"
+          done
+
+      - name: logs em caso de falha
+        if: failure()
+        run: docker compose -p torre logs --no-color --tail 200
+
+      - name: derrubar
+        if: always()
+        run: scripts/down.sh

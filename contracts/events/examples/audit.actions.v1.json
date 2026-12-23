@@ -1,0 +1,21 @@
+[
+  {
+    "specversion": "1.0",
+    "id": "3e9c6d4b-1f50-4b82-8d43-777777777701",
+    "type": "torre.audit.user.action.v1",
+    "source": "/torre/bff",
+    "time": "2026-12-23T13:40:00.000Z",
+    "subject": "3e8b5c3a-0e4f-4071-9c32-333333333301",
+    "correlationid": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+    "datacontenttype": "application/json",
+    "data": {
+      "requestId": "3e9c6d4b-1f50-4b82-8d43-777777777702",
+      "actor": { "kind": "user", "id": "b1d2e3f4-0000-4000-8000-000000000001", "name": "operador.demo", "roles": ["operator"] },
+      "action": "quarantine.release",
+      "target": { "kind": "HOLD", "id": "3e8b5c3a-0e4f-4071-9c32-333333333301" },
+      "outcome": "DENIED",
+      "reason": "perfil operator não pode liberar quarentena",
+      "at": "2026-12-23T13:40:00.000Z"
+    }
+  }
+]

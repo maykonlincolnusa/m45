@@ -1,0 +1,98 @@
+syntax = "proto3";
+
+package torre.inventory.v1;
+
+option csharp_namespace = "Torre.Contracts.Inventory.V1";
+
+// Stock operations that orders needs to be authoritative and atomic.
+// Every write runs in one database transaction with row locks taken in a fixed order
+// (zone, aisle, bay, level, lot_id), see docs/decisoes/0007.
+service StockService {
+  // Reserves available stock of the owner by FEFO (first expiry, first out).
+  rpc ReserveStock(ReserveStockRequest) returns (ReserveStockResponse);
+  // Releases a reservation (order cancelled or reallocated).
+  rpc ReleaseReservation(ReleaseReservationRequest) returns (ReleaseReservationResponse);
+  // Checks and deducts the reserved stock in the same transaction, with row locks.
+  // If quarantine and shipment race, exactly one wins.
+  rpc ConfirmShipment(ConfirmShipmentRequest) returns (ConfirmShipmentResponse);
+}
+
+message RequestContext {
+  // Idempotency key: the same key returns the same result and never applies twice.
+  string idempotency_key = 1;
+  string correlation_id = 2;
+  // Who asked (user id or service name), for the audit trail.
+  string requested_by = 3;
+}
+
+message ReserveLine {
+  string product_sku = 1;
+  int32 quantity = 2;
+}
+
+message Allocation {
+  string lot_id = 1;
+  string lot_number = 2;
+  string position_code = 3;
+  int32 quantity = 4;
+  // Expiry date (YYYY-MM-DD) used for the FEFO choice.
+  string expires_on = 5;
+}
+
+message ReserveStockRequest {
+  RequestContext context = 1;
+  string order_id = 2;
+  string owner_id = 3;
+  repeated ReserveLine lines = 4;
+  // Lots the operator explicitly excludes (e.g. reallocation away from a quarantined zone).
+  repeated string excluded_lot_ids = 5;
+}
+
+enum ReserveResult {
+  RESERVE_RESULT_UNSPECIFIED = 0;
+  RESERVE_RESULT_RESERVED = 1;
+  RESERVE_RESULT_INSUFFICIENT_STOCK = 2;
+  RESERVE_RESULT_ALREADY_RESERVED = 3;
+}
+
+message ReserveStockResponse {
+  ReserveResult result = 1;
+  string reservation_id = 2;
+  repeated Allocation allocations = 3;
+  string message = 4;
+}
+
+message ReleaseReservationRequest {
+  RequestContext context = 1;
+  string reservation_id = 2;
+}
+
+message ReleaseReservationResponse {
+  bool released = 1;
+}
+
+message ConfirmShipmentRequest {
+  RequestContext context = 1;
+  string order_id = 2;
+  string reservation_id = 3;
+  string dock_code = 4;
+}
+
+enum ShipmentResult {
+  SHIPMENT_RESULT_UNSPECIFIED = 0;
+  SHIPMENT_RESULT_CONFIRMED = 1;
+  // Some reserved stock is in quarantine: nothing is deducted.
+  SHIPMENT_RESULT_REJECTED_QUARANTINE = 2;
+  SHIPMENT_RESULT_REJECTED_INSUFFICIENT = 3;
+  SHIPMENT_RESULT_REJECTED_NOT_FOUND = 4;
+  SHIPMENT_RESULT_ALREADY_CONFIRMED = 5;
+}
+
+message ConfirmShipmentResponse {
+  ShipmentResult result = 1;
+  repeated Allocation shipped = 2;
+  repeated string movement_ids = 3;
+  // Holds that caused a rejection.
+  repeated string hold_ids = 4;
+  string message = 5;
+}

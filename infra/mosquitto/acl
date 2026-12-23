@@ -1,0 +1,11 @@
+# Each sensor authenticates with its own id as username and may publish ONLY to its own topic.
+# The zone is resolved by the telemetry service from its sensor registry, never trusted from the topic.
+pattern write torre/v1/sensors/%u/reading
+
+# The telemetry service reads every sensor topic and nothing else.
+user telemetry
+topic read torre/v1/sensors/+/reading
+
+# Health probe: reads the broker uptime only.
+user probe
+topic read $SYS/broker/uptime

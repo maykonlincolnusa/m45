@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://torre.example/contracts/events/dlq.v1.schema.json",
+  "title": "Eventos do tópico dlq.v1 (produtor: qualquer consumidor). Subject = tópico de origem.",
+  "$defs": {
+    "DeadLetter": {
+      "description": "Mensagem que falhou depois das tentativas com espera crescente, com o motivo.",
+      "type": "object",
+      "required": ["originalTopic", "partition", "offset", "key", "consumerGroup", "attempts", "firstFailedAt", "failedAt", "error", "payloadBase64"],
+      "properties": {
+        "originalTopic": { "enum": ["telemetry.events.v1", "inventory.events.v1", "orders.events.v1", "audit.actions.v1"] },
+        "partition": { "type": "integer", "minimum": 0 },
+        "offset": { "type": "integer", "minimum": 0 },
+        "key": { "oneOf": [{ "type": "string", "maxLength": 256 }, { "type": "null" }] },
+        "consumerGroup": { "type": "string", "pattern": "^torre-[a-z-]+$" },
+        "attempts": { "type": "integer", "minimum": 1 },
+        "firstFailedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "failedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "error": {
+          "type": "object",
+          "required": ["kind", "message"],
+          "properties": {
+            "kind": { "enum": ["SCHEMA_INVALID", "UNKNOWN_TYPE", "PROCESSING_FAILED", "POISON"] },
+            "message": { "type": "string", "maxLength": 2000 }
+          },
+          "additionalProperties": false
+        },
+        "payloadBase64": { "type": "string", "contentEncoding": "base64", "maxLength": 1048576 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

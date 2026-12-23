@@ -1,0 +1,100 @@
+[
+  {
+    "specversion": "1.0",
+    "id": "0b6f3a1e-8c2d-4e5f-9a10-111111111101",
+    "type": "torre.telemetry.excursion.opened.v1",
+    "source": "/torre/telemetry",
+    "time": "2026-12-23T13:05:30.120Z",
+    "subject": "CF-01",
+    "correlationid": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+    "datacontenttype": "application/json",
+    "data": {
+      "excursionId": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+      "zoneCode": "CF-01",
+      "profile": { "name": "demo", "minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 30 },
+      "firstOutOfRangeAt": "2026-12-23T13:05:00.000Z",
+      "openedAt": "2026-12-23T13:05:30.120Z",
+      "peakC": 9.4,
+      "sensorIds": ["cf01-s1", "cf01-s2"]
+    }
+  },
+  {
+    "specversion": "1.0",
+    "id": "0b6f3a1e-8c2d-4e5f-9a10-111111111102",
+    "type": "torre.telemetry.excursion.closed.v1",
+    "source": "/torre/telemetry",
+    "time": "2026-12-23T13:12:31.000Z",
+    "subject": "CF-01",
+    "correlationid": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+    "datacontenttype": "application/json",
+    "data": {
+      "excursionId": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+      "zoneCode": "CF-01",
+      "openedAt": "2026-12-23T13:05:30.120Z",
+      "backInRangeSince": "2026-12-23T13:12:00.000Z",
+      "closedAt": "2026-12-23T13:12:31.000Z",
+      "peakC": 11.2,
+      "durationSeconds": 421
+    }
+  },
+  {
+    "specversion": "1.0",
+    "id": "0b6f3a1e-8c2d-4e5f-9a10-111111111103",
+    "type": "torre.telemetry.sensor.status.changed.v1",
+    "source": "/torre/telemetry",
+    "time": "2026-12-23T13:20:15.000Z",
+    "subject": "CF-02",
+    "correlationid": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c02",
+    "datacontenttype": "application/json",
+    "data": {
+      "sensorId": "cf02-s2",
+      "zoneCode": "CF-02",
+      "status": "NO_SIGNAL",
+      "previousStatus": "OK",
+      "lastReadingAt": "2026-12-23T13:19:45.000Z",
+      "changedAt": "2026-12-23T13:20:15.000Z",
+      "calibrationExpired": true
+    }
+  },
+  {
+    "specversion": "1.0",
+    "id": "0b6f3a1e-8c2d-4e5f-9a10-111111111104",
+    "type": "torre.telemetry.divergence.changed.v1",
+    "source": "/torre/telemetry",
+    "time": "2026-12-23T13:25:00.000Z",
+    "subject": "CF-02",
+    "correlationid": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c03",
+    "datacontenttype": "application/json",
+    "data": {
+      "zoneCode": "CF-02",
+      "state": "ACTIVE",
+      "readings": [
+        { "sensorId": "cf02-s1", "celsius": 4.8 },
+        { "sensorId": "cf02-s2", "celsius": 7.1 }
+      ],
+      "deltaC": 2.3,
+      "limitC": 1.5,
+      "changedAt": "2026-12-23T13:25:00.000Z"
+    }
+  },
+  {
+    "specversion": "1.0",
+    "id": "0b6f3a1e-8c2d-4e5f-9a10-111111111105",
+    "type": "torre.telemetry.zone.snapshot.v1",
+    "source": "/torre/telemetry",
+    "time": "2026-12-23T13:20:20.000Z",
+    "subject": "CF-02",
+    "correlationid": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c04",
+    "datacontenttype": "application/json",
+    "data": {
+      "zoneCode": "CF-02",
+      "at": "2026-12-23T13:20:20.000Z",
+      "status": "NO_SIGNAL",
+      "sensors": [
+        { "sensorId": "cf02-s1", "status": "OK", "celsius": 4.9, "sensorTime": "2026-12-23T13:20:18.000Z", "calibrationExpired": false },
+        { "sensorId": "cf02-s2", "status": "NO_SIGNAL", "celsius": null, "sensorTime": null, "calibrationExpired": true }
+      ],
+      "openExcursionId": null
+    }
+  }
+]

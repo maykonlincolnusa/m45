@@ -1,0 +1,6 @@
+# Direct test dependencies (exact versions, docs/decisoes/0001). The full lock is requirements.txt.
+pytest==9.2.0
+jsonschema==4.26.0
+psycopg[binary]==3.3.11
+httpx==0.29.0
+paho-mqtt==2.2.0

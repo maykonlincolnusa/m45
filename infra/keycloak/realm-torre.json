@@ -1,0 +1,149 @@
+{
+  "realm": "torre",
+  "displayName": "TORRE (demonstração com dados simulados)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 10,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["pt-BR"],
+  "defaultLocale": "pt-BR",
+  "roles": {
+    "realm": [
+      { "name": "operator", "description": "Operador: movimenta estoque, reatende pedidos e confirma saídas" },
+      { "name": "quality", "description": "Qualidade: libera ou reprova lotes em quarentena, com justificativa" },
+      { "name": "manager", "description": "Gestor: acompanha a operação e comanda o simulador" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "torre-bff",
+      "name": "TORRE BFF",
+      "description": "Cliente confidencial do BFF (fluxo authorization code com PKCE)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OIDC_BFF_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "redirectUris": ["http://localhost:4000/auth/callback"],
+      "webOrigins": ["http://localhost:3000"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-torre-bff",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "torre-bff",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "torre-tests",
+      "name": "TORRE testes automatizados",
+      "description": "Somente para os testes de aceite da demonstração (password grant). Não existe fora do ambiente de demonstração.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OIDC_TESTS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-torre-bff",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "torre-bff",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "operador.demo",
+      "enabled": true,
+      "email": "operador.demo@torre.example",
+      "emailVerified": true,
+      "firstName": "Operador",
+      "lastName": "Demonstração",
+      "credentials": [{ "type": "password", "value": "${DEMO_OPERATOR_PASSWORD}", "temporary": false }],
+      "realmRoles": ["operator"]
+    },
+    {
+      "username": "qualidade.demo",
+      "enabled": true,
+      "email": "qualidade.demo@torre.example",
+      "emailVerified": true,
+      "firstName": "Qualidade",
+      "lastName": "Demonstração",
+      "credentials": [{ "type": "password", "value": "${DEMO_QUALITY_PASSWORD}", "temporary": false }],
+      "realmRoles": ["quality"]
+    },
+    {
+      "username": "gestor.demo",
+      "enabled": true,
+      "email": "gestor.demo@torre.example",
+      "emailVerified": true,
+      "firstName": "Gestor",
+      "lastName": "Demonstração",
+      "credentials": [{ "type": "password", "value": "${DEMO_MANAGER_PASSWORD}", "temporary": false }],
+      "realmRoles": ["manager"]
+    }
+  ]
+}

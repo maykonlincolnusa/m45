@@ -1,0 +1,19 @@
+{
+  "description": "Catálogo de eventos da Fase 1. subjectField: campo de data cujo valor é o subject (chave de partição).",
+  "topics": ["telemetry.events.v1", "inventory.events.v1", "orders.events.v1", "audit.actions.v1", "dlq.v1"],
+  "types": [
+    { "type": "torre.telemetry.excursion.opened.v1", "topic": "telemetry.events.v1", "source": "/torre/telemetry", "schema": "telemetry.events.v1.schema.json#/$defs/ExcursionOpened", "subjectField": "zoneCode" },
+    { "type": "torre.telemetry.excursion.closed.v1", "topic": "telemetry.events.v1", "source": "/torre/telemetry", "schema": "telemetry.events.v1.schema.json#/$defs/ExcursionClosed", "subjectField": "zoneCode" },
+    { "type": "torre.telemetry.sensor.status.changed.v1", "topic": "telemetry.events.v1", "source": "/torre/telemetry", "schema": "telemetry.events.v1.schema.json#/$defs/SensorStatusChanged", "subjectField": "zoneCode" },
+    { "type": "torre.telemetry.divergence.changed.v1", "topic": "telemetry.events.v1", "source": "/torre/telemetry", "schema": "telemetry.events.v1.schema.json#/$defs/DivergenceChanged", "subjectField": "zoneCode" },
+    { "type": "torre.telemetry.zone.snapshot.v1", "topic": "telemetry.events.v1", "source": "/torre/telemetry", "schema": "telemetry.events.v1.schema.json#/$defs/ZoneSnapshot", "subjectField": "zoneCode" },
+    { "type": "torre.inventory.quarantine.applied.v1", "topic": "inventory.events.v1", "source": "/torre/inventory", "schema": "inventory.events.v1.schema.json#/$defs/QuarantineApplied", "subjectField": "zoneCode" },
+    { "type": "torre.inventory.quarantine.decided.v1", "topic": "inventory.events.v1", "source": "/torre/inventory", "schema": "inventory.events.v1.schema.json#/$defs/QuarantineDecided", "subjectField": "zoneCode" },
+    { "type": "torre.inventory.shipment.flagged.v1", "topic": "inventory.events.v1", "source": "/torre/inventory", "schema": "inventory.events.v1.schema.json#/$defs/ShipmentFlagged", "subjectField": "zoneCode" },
+    { "type": "torre.inventory.movement.recorded.v1", "topic": "inventory.events.v1", "source": "/torre/inventory", "schema": "inventory.events.v1.schema.json#/$defs/MovementRecorded", "subjectField": "zoneCode" },
+    { "type": "torre.orders.order.status.changed.v1", "topic": "orders.events.v1", "source": "/torre/orders", "schema": "orders.events.v1.schema.json#/$defs/OrderStatusChanged", "subjectField": "orderId" },
+    { "type": "torre.orders.order.reallocated.v1", "topic": "orders.events.v1", "source": "/torre/orders", "schema": "orders.events.v1.schema.json#/$defs/OrderReallocated", "subjectField": "orderId" },
+    { "type": "torre.audit.user.action.v1", "topic": "audit.actions.v1", "source": "/torre/bff", "schema": "audit.actions.v1.schema.json#/$defs/UserAction", "subjectField": "target.id" },
+    { "type": "torre.dlq.message.v1", "topic": "dlq.v1", "source": null, "schema": "dlq.v1.schema.json#/$defs/DeadLetter", "subjectField": "originalTopic" }
+  ]
+}

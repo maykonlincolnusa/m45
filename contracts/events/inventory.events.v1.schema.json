@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://torre.example/contracts/events/inventory.events.v1.schema.json",
+  "title": "Eventos do tópico inventory.events.v1 (produtor: inventory). Subject = zoneCode.",
+  "$defs": {
+    "hold": {
+      "description": "Saldo bloqueado de um lote numa posição da zona afetada.",
+      "type": "object",
+      "required": ["holdId", "lotId", "lotNumber", "productSku", "ownerId", "positionCode", "quantity"],
+      "properties": {
+        "holdId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "lotId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "lotNumber": { "$ref": "common.v1.schema.json#/$defs/lotNumber" },
+        "productSku": { "$ref": "common.v1.schema.json#/$defs/productSku" },
+        "ownerId": { "$ref": "common.v1.schema.json#/$defs/ownerId" },
+        "positionCode": { "$ref": "common.v1.schema.json#/$defs/positionCode" },
+        "quantity": { "$ref": "common.v1.schema.json#/$defs/positiveQuantity" }
+      },
+      "additionalProperties": false
+    },
+    "QuarantineApplied": {
+      "type": "object",
+      "required": ["excursionId", "zoneCode", "reason", "appliedAt", "holds"],
+      "properties": {
+        "excursionId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "zoneCode": { "$ref": "common.v1.schema.json#/$defs/zoneCode" },
+        "reason": { "enum": ["TEMPERATURE_EXCURSION"] },
+        "appliedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "holds": { "type": "array", "items": { "$ref": "#/$defs/hold" } }
+      },
+      "additionalProperties": false
+    },
+    "QuarantineDecided": {
+      "description": "Decisão humana do perfil quality. O sistema não conclui se o produto está bom para uso.",
+      "type": "object",
+      "required": ["holdId", "excursionId", "zoneCode", "lotId", "lotNumber", "ownerId", "decision", "justification", "decidedBy", "decidedAt"],
+      "properties": {
+        "holdId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "excursionId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "zoneCode": { "$ref": "common.v1.schema.json#/$defs/zoneCode" },
+        "lotId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "lotNumber": { "$ref": "common.v1.schema.json#/$defs/lotNumber" },
+        "ownerId": { "$ref": "common.v1.schema.json#/$defs/ownerId" },
+        "decision": { "enum": ["RELEASED", "REJECTED"] },
+        "justification": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "decidedBy": { "$ref": "common.v1.schema.json#/$defs/actor" },
+        "decidedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" }
+      },
+      "additionalProperties": false
+    },
+    "ShipmentFlagged": {
+      "description": "Lote que saiu entre a primeira leitura fora da faixa e o bloqueio. Destaque para a qualidade.",
+      "type": "object",
+      "required": ["flag", "excursionId", "zoneCode", "orderId", "lotId", "lotNumber", "ownerId", "quantity", "shippedAt", "firstOutOfRangeAt"],
+      "properties": {
+        "flag": { "const": "SHIPPED_DURING_EXCURSION" },
+        "excursionId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "zoneCode": { "$ref": "common.v1.schema.json#/$defs/zoneCode" },
+        "orderId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "lotId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "lotNumber": { "$ref": "common.v1.schema.json#/$defs/lotNumber" },
+        "ownerId": { "$ref": "common.v1.schema.json#/$defs/ownerId" },
+        "quantity": { "$ref": "common.v1.schema.json#/$defs/positiveQuantity" },
+        "shippedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "firstOutOfRangeAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" }
+      },
+      "additionalProperties": false
+    },
+    "MovementRecorded": {
+      "description": "Linha do livro de movimentações (só inserção). Correção é uma nova movimentação.",
+      "type": "object",
+      "required": ["movementId", "type", "lotId", "lotNumber", "productSku", "ownerId", "positionCode", "zoneCode", "quantityDelta", "reference", "recordedAt", "recordedBy"],
+      "properties": {
+        "movementId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "type": { "enum": ["RECEIPT", "SHIPMENT", "ADJUSTMENT", "TRANSFER_IN", "TRANSFER_OUT"] },
+        "lotId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "lotNumber": { "$ref": "common.v1.schema.json#/$defs/lotNumber" },
+        "productSku": { "$ref": "common.v1.schema.json#/$defs/productSku" },
+        "ownerId": { "$ref": "common.v1.schema.json#/$defs/ownerId" },
+        "positionCode": { "$ref": "common.v1.schema.json#/$defs/positionCode" },
+        "zoneCode": { "$ref": "common.v1.schema.json#/$defs/zoneCode" },
+        "quantityDelta": { "type": "integer", "not": { "const": 0 } },
+        "reference": {
+          "type": "object",
+          "required": ["kind", "id"],
+          "properties": {
+            "kind": { "enum": ["ORDER", "SEED", "CORRECTION", "TRANSFER"] },
+            "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+          },
+          "additionalProperties": false
+        },
+        "recordedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "recordedBy": { "$ref": "common.v1.schema.json#/$defs/actor" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -35,10 +35,12 @@ Torre de controle para galpões logísticos. **Fase 1: núcleo do galpão + farm
 | Comando | O que faz | Disponível desde |
 | --- | --- | --- |
 | `scripts/check-env.sh` | Confere Docker, memória da VM, disco, portas e outros contêineres | Etapa 0 |
+| `scripts/check-compose.sh` | Soma dos limites de memória (todos os profiles) e regra de portas | Etapa 1 |
+| `scripts/gen-env.sh [--force]` | Cria o `.env` com segredos aleatórios | Etapa 1 |
 | `scripts/up.sh [profile...]` | Gera o `.env` se faltar, constrói uma imagem por vez e sobe | Etapa 1 |
 | `scripts/down.sh` | Para a TORRE e mantém os dados | Etapa 1 |
-| `scripts/test.sh` | Testes de unidade, contrato e aceite, em contêiner | Etapa 1 |
-| `scripts/reset.sh` | Apaga contêineres e volumes da TORRE e sobe do zero | Etapa 1 |
+| `scripts/test.sh [--static]` | Testes de contrato, seed, infraestrutura (e depois aceite), em contêiner | Etapa 1 |
+| `scripts/reset.sh [--yes] [--new-secrets]` | Apaga contêineres, volumes e imagens locais da TORRE e sobe do zero | Etapa 1 |
 | `scripts/demo.sh` | Executa a cena completa e imprime cada passo com horário | Etapa 6 |
 
 ## Mapa dos serviços

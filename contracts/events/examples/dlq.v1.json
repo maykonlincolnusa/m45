@@ -1,0 +1,24 @@
+[
+  {
+    "specversion": "1.0",
+    "id": "4fad7e5c-2061-4c93-9e54-888888888801",
+    "type": "torre.dlq.message.v1",
+    "source": "/torre/inventory",
+    "time": "2026-12-23T13:06:10.000Z",
+    "subject": "telemetry.events.v1",
+    "correlationid": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+    "datacontenttype": "application/json",
+    "data": {
+      "originalTopic": "telemetry.events.v1",
+      "partition": 1,
+      "offset": 4211,
+      "key": "CF-01",
+      "consumerGroup": "torre-inventory",
+      "attempts": 5,
+      "firstFailedAt": "2026-12-23T13:05:40.000Z",
+      "failedAt": "2026-12-23T13:06:10.000Z",
+      "error": { "kind": "SCHEMA_INVALID", "message": "data.zoneCode ausente" },
+      "payloadBase64": "eyJpZCI6Im5hby1lLXV1aWQifQ=="
+    }
+  }
+]

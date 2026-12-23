@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://torre.example/contracts/events/telemetry.events.v1.schema.json",
+  "title": "Eventos do tópico telemetry.events.v1 (produtor: telemetry). Subject = zoneCode.",
+  "$defs": {
+    "profile": {
+      "description": "Parâmetros de demonstração, não limites regulatórios.",
+      "type": "object",
+      "required": ["name", "minC", "maxC", "maxOutOfRangeSeconds"],
+      "properties": {
+        "name": { "enum": ["padrao", "demo"] },
+        "minC": { "$ref": "common.v1.schema.json#/$defs/celsius" },
+        "maxC": { "$ref": "common.v1.schema.json#/$defs/celsius" },
+        "maxOutOfRangeSeconds": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "ExcursionOpened": {
+      "type": "object",
+      "required": ["excursionId", "zoneCode", "profile", "firstOutOfRangeAt", "openedAt", "peakC", "sensorIds"],
+      "properties": {
+        "excursionId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "zoneCode": { "$ref": "common.v1.schema.json#/$defs/zoneCode" },
+        "profile": { "$ref": "#/$defs/profile" },
+        "firstOutOfRangeAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "openedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "peakC": { "$ref": "common.v1.schema.json#/$defs/celsius" },
+        "sensorIds": { "type": "array", "minItems": 1, "items": { "$ref": "common.v1.schema.json#/$defs/sensorId" } }
+      },
+      "additionalProperties": false
+    },
+    "ExcursionClosed": {
+      "type": "object",
+      "required": ["excursionId", "zoneCode", "openedAt", "backInRangeSince", "closedAt", "peakC", "durationSeconds"],
+      "properties": {
+        "excursionId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "zoneCode": { "$ref": "common.v1.schema.json#/$defs/zoneCode" },
+        "openedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "backInRangeSince": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "closedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "peakC": { "$ref": "common.v1.schema.json#/$defs/celsius" },
+        "durationSeconds": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "SensorStatusChanged": {
+      "type": "object",
+      "required": ["sensorId", "zoneCode", "status", "previousStatus", "lastReadingAt", "changedAt", "calibrationExpired"],
+      "properties": {
+        "sensorId": { "$ref": "common.v1.schema.json#/$defs/sensorId" },
+        "zoneCode": { "$ref": "common.v1.schema.json#/$defs/zoneCode" },
+        "status": { "enum": ["OK", "NO_SIGNAL"] },
+        "previousStatus": { "enum": ["OK", "NO_SIGNAL", "UNKNOWN"] },
+        "lastReadingAt": { "$ref": "common.v1.schema.json#/$defs/nullableTimestamp" },
+        "changedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "calibrationExpired": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "DivergenceChanged": {
+      "type": "object",
+      "required": ["zoneCode", "state", "readings", "deltaC", "limitC", "changedAt"],
+      "properties": {
+        "zoneCode": { "$ref": "common.v1.schema.json#/$defs/zoneCode" },
+        "state": { "enum": ["ACTIVE", "CLEARED"] },
+        "readings": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["sensorId", "celsius"],
+            "properties": {
+              "sensorId": { "$ref": "common.v1.schema.json#/$defs/sensorId" },
+              "celsius": { "$ref": "common.v1.schema.json#/$defs/celsius" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "deltaC": { "type": "number", "minimum": 0 },
+        "limitC": { "type": "number", "exclusiveMinimum": 0 },
+        "changedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" }
+      },
+      "additionalProperties": false
+    },
+    "ZoneSnapshot": {
+      "description": "Situação da zona para o painel. Sensor sem dado aparece com celsius null e NO_SIGNAL, nunca como temperatura normal.",
+      "type": "object",
+      "required": ["zoneCode", "at", "status", "sensors", "openExcursionId"],
+      "properties": {
+        "zoneCode": { "$ref": "common.v1.schema.json#/$defs/zoneCode" },
+        "at": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "status": { "enum": ["NORMAL", "OUT_OF_RANGE", "EXCURSION", "NO_SIGNAL"] },
+        "sensors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["sensorId", "status", "celsius", "sensorTime", "calibrationExpired"],
+            "properties": {
+              "sensorId": { "$ref": "common.v1.schema.json#/$defs/sensorId" },
+              "status": { "enum": ["OK", "NO_SIGNAL"] },
+              "celsius": { "$ref": "common.v1.schema.json#/$defs/nullableCelsius" },
+              "sensorTime": { "$ref": "common.v1.schema.json#/$defs/nullableTimestamp" },
+              "calibrationExpired": { "type": "boolean" }
+            },
+            "additionalProperties": false,
+            "if": { "properties": { "status": { "const": "NO_SIGNAL" } } },
+            "then": { "properties": { "celsius": { "type": "null" } } }
+          }
+        },
+        "openExcursionId": {
+          "oneOf": [{ "$ref": "common.v1.schema.json#/$defs/uuid" }, { "type": "null" }]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

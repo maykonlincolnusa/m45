@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://torre.example/contracts/events/orders.events.v1.schema.json",
+  "title": "Eventos do tópico orders.events.v1 (produtor: orders). Subject = orderId.",
+  "$defs": {
+    "status": { "enum": ["CREATED", "RESERVED", "PICKING", "READY", "SHIPPED", "BLOCKED", "CANCELLED"] },
+    "OrderStatusChanged": {
+      "type": "object",
+      "required": ["orderId", "orderNumber", "ownerId", "from", "to", "reason", "dockCode", "changedAt", "changedBy"],
+      "properties": {
+        "orderId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "orderNumber": { "$ref": "common.v1.schema.json#/$defs/orderNumber" },
+        "ownerId": { "$ref": "common.v1.schema.json#/$defs/ownerId" },
+        "from": { "oneOf": [{ "$ref": "#/$defs/status" }, { "type": "null" }] },
+        "to": { "$ref": "#/$defs/status" },
+        "reason": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["code"],
+              "properties": {
+                "code": { "enum": ["QUARANTINE", "INSUFFICIENT_STOCK", "CANCELLED_BY_USER"] },
+                "excursionId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+                "holdIds": { "type": "array", "items": { "$ref": "common.v1.schema.json#/$defs/uuid" } }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "dockCode": { "oneOf": [{ "$ref": "common.v1.schema.json#/$defs/dockCode" }, { "type": "null" }] },
+        "changedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "changedBy": { "$ref": "common.v1.schema.json#/$defs/actor" }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "to": { "const": "BLOCKED" } } },
+      "then": { "properties": { "reason": { "type": "object" } } }
+    },
+    "OrderReallocated": {
+      "description": "Pedido bloqueado reatendido com outro lote disponível, por ação do operador.",
+      "type": "object",
+      "required": ["orderId", "orderNumber", "ownerId", "previous", "current", "reallocatedAt", "reallocatedBy"],
+      "properties": {
+        "orderId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "orderNumber": { "$ref": "common.v1.schema.json#/$defs/orderNumber" },
+        "ownerId": { "$ref": "common.v1.schema.json#/$defs/ownerId" },
+        "previous": { "type": "array", "minItems": 1, "items": { "$ref": "common.v1.schema.json#/$defs/allocation" } },
+        "current": { "type": "array", "minItems": 1, "items": { "$ref": "common.v1.schema.json#/$defs/allocation" } },
+        "reallocatedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "reallocatedBy": { "$ref": "common.v1.schema.json#/$defs/actor" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

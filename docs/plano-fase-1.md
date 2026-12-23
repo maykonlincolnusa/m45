@@ -111,7 +111,7 @@ Só o que a Fase 1 usa. As pastas surgem na etapa indicada.
 │   │   └── examples/                  exemplos válidos, usados nos testes de contrato
 │   └── proto/torre/inventory/v1/      gRPC de confirmação de saída (orders → inventory)
 ├── infra/
-│   ├── postgres/                      bancos, papéis e permissões
+│   ├── postgres/                      imagem derivada (sem root, endurecida) + bancos, papéis e permissões
 │   ├── redpanda/                      criação dos 5 tópicos
 │   ├── mosquitto/                     configuração e ACL (senhas geradas por script)
 │   ├── keycloak/                      realm importado por arquivo
@@ -134,12 +134,16 @@ Só o que a Fase 1 usa. As pastas surgem na etapa indicada.
 │   ├── bff/                           Fastify (src/, test/, Dockerfile)
 │   ├── web/                           Next.js (app/, components/, Dockerfile)
 │   └── simulator/                     Python (simulator/, tests/, Dockerfile)
-├── tests/acceptance/                  os 12 testes de aceite (pytest em contêiner)
-├── scripts/                           check-env.sh up.sh down.sh test.sh demo.sh reset.sh (+ gen-env.sh, lib.sh)
+├── tests/
+│   ├── Dockerfile, requirements.*     executor pytest (sem root, somente leitura)
+│   ├── base/                          contratos, seed e infraestrutura (Etapa 1)
+│   └── acceptance/                    os 12 testes de aceite (a partir da Etapa 2)
+├── scripts/                           check-env check-compose gen-env up down test reset demo (+ lib.sh)
 └── docs/
     ├── PROGRESSO.md
     ├── plano-fase-1.md
     ├── ameacas.md                     (rascunho na Etapa 1, completo na 7)
+    ├── referencias/                   prompts de fases futuras, só como referência
     ├── arquitetura.md                 (Etapa 7)
     └── decisoes/
 ```
@@ -160,13 +164,31 @@ Estratégia em [0006](decisoes/0006-testes-em-conteiner.md), incluindo a etapa e
 | Extensão MQTT do k6 desatualizada | Etapa 7: testar; reserva: gerador de carga em Go |
 | Margem de memória de só 208 MiB | Medir em toda etapa; qualquer estouro é discutido antes de mexer no teto |
 
-## 9. Próximo passo: Etapa 1 (Base)
+## 9. Entrega final (combinado em 2026-12-23)
 
-1. `compose.yaml` com profiles, limites de memória e healthchecks.
-2. Infraestrutura: PostgreSQL com bancos e papéis, Redpanda com os 5 tópicos, Mosquitto com senha, Keycloak com o realm.
-3. Contratos: envelope, schemas e proto.
-4. Seed.
-5. Scripts `up.sh`, `down.sh`, `test.sh` e `reset.sh`, mais a checagem do orçamento.
-6. CI (build, testes, gitleaks, trivy, com actions fixadas por SHA) e o rascunho de `docs/ameacas.md`.
+- Quando a Fase 1 terminar, publicar em `github.com/maykonlincolnusa/m45`, depois de rodar o gitleaks no histórico inteiro e com confirmação explícita antes do push.
+- Vídeo de demonstração da cena completa, gerado a partir do `demo.sh`: roteiro de narração e, se couber na memória, gravação automática do painel. O vídeo entra como anexo do README.
+- O vídeo segue as regras do repositório: faixa "demonstração com dados simulados", sem nome ou marca da empresa destinatária e sem número de desempenho não medido.
 
-Pronto quando o `up.sh` deixar tudo saudável. Ao final, meço com `docker stats`.
+## 10. Em aberto: dado público real
+
+Proposta do usuário: usar uma API pública para trazer números reais. A recomendação é:
+- **pode ser real:** temperatura externa do Rio, como influência térmica no simulador, e cidades reais como destino dos pedidos;
+- **não pode ser real:** marcas, laboratórios, empresas e CNPJ;
+- **continuam simulados:** os sensores internos.
+
+Exige cache, dado de reserva (sem internet a demonstração continua funcionando) e checagem da licença da API, inclusive para uso comercial. A decisão sai antes da Etapa 2.
+
+## 11. Próximo passo: Etapa 2 (Telemetria)
+
+1. Simulador em Python: 6 sensores publicando no MQTT, cada um com a própria credencial, e os cenários `normal`, `cooling-failure CF-01`, `sensor-offline`, `sensor-drift` e `door-open`.
+2. Serviço de telemetria em Go:
+   - consumo MQTT e hypertable com `time_bucket`;
+   - abertura e encerramento de excursão;
+   - `NO_SIGNAL`, divergência e calibração vencida;
+   - leituras duplicadas, atrasadas e fora de ordem;
+   - outbox transacional para `telemetry.events.v1`.
+3. Migrações com o `dbmate` (contêiner `migrate`).
+4. Testes de aceite 2 e 3.
+
+Pronto quando `cooling-failure` abrir uma excursão e `door-open` não abrir.

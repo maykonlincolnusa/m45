@@ -1,0 +1,1250 @@
+{
+  "meta": {
+    "description": "Galpão fictício para a demonstração da TORRE. Nenhum nome corresponde a empresa, marca ou pessoa real.",
+    "version": 1,
+    "dates": "Deslocamentos em dias relativos ao momento da carga (expiresInDays, manufacturedDaysAgo, calibrationDueInDays).",
+    "parameters": "Faixas e tempos das zonas são parâmetros de demonstração, não limites regulatórios."
+  },
+  "site": {
+    "code": "RJ-01",
+    "name": "Centro de Distribuição Demonstração Rio (fictício)",
+    "city": "Rio de Janeiro",
+    "state": "RJ",
+    "timezone": "America/Sao_Paulo"
+  },
+  "owners": [
+    {
+      "id": "DEP-ALFA",
+      "name": "Marketplace Exemplo Alfa (fictício)",
+      "size": "LARGE"
+    },
+    {
+      "id": "DEP-BETA",
+      "name": "Distribuidora Exemplo Beta (fictícia)",
+      "size": "MEDIUM"
+    },
+    {
+      "id": "DEP-GAMA",
+      "name": "Farmácia Exemplo Gama (fictícia)",
+      "size": "SMALL"
+    }
+  ],
+  "storageConditions": [
+    {
+      "code": "REFRIGERATED_2_8",
+      "name": "Refrigerado 2 °C a 8 °C",
+      "minC": 2,
+      "maxC": 8
+    },
+    {
+      "code": "AMBIENT_15_30",
+      "name": "Ambiente 15 °C a 30 °C",
+      "minC": 15,
+      "maxC": 30
+    }
+  ],
+  "zones": [
+    {
+      "code": "CF-01",
+      "name": "Câmara fria 01",
+      "storageCondition": "REFRIGERATED_2_8",
+      "profiles": {
+        "padrao": {
+          "minC": 2,
+          "maxC": 8,
+          "maxOutOfRangeSeconds": 300
+        },
+        "demo": {
+          "minC": 2,
+          "maxC": 8,
+          "maxOutOfRangeSeconds": 30
+        }
+      },
+      "divergenceLimitC": 1.5,
+      "noSignalAfterSeconds": 60,
+      "nominalC": 5.0
+    },
+    {
+      "code": "CF-02",
+      "name": "Câmara fria 02",
+      "storageCondition": "REFRIGERATED_2_8",
+      "profiles": {
+        "padrao": {
+          "minC": 2,
+          "maxC": 8,
+          "maxOutOfRangeSeconds": 300
+        },
+        "demo": {
+          "minC": 2,
+          "maxC": 8,
+          "maxOutOfRangeSeconds": 30
+        }
+      },
+      "divergenceLimitC": 1.5,
+      "noSignalAfterSeconds": 60,
+      "nominalC": 4.6
+    },
+    {
+      "code": "SECA",
+      "name": "Área seca",
+      "storageCondition": "AMBIENT_15_30",
+      "profiles": {
+        "padrao": {
+          "minC": 15,
+          "maxC": 30,
+          "maxOutOfRangeSeconds": 900
+        },
+        "demo": {
+          "minC": 15,
+          "maxC": 30,
+          "maxOutOfRangeSeconds": 60
+        }
+      },
+      "divergenceLimitC": 2.5,
+      "noSignalAfterSeconds": 60,
+      "nominalC": 23.0
+    }
+  ],
+  "sensors": [
+    {
+      "id": "cf01-s1",
+      "zoneCode": "CF-01",
+      "calibrationDueInDays": 180
+    },
+    {
+      "id": "cf01-s2",
+      "zoneCode": "CF-01",
+      "calibrationDueInDays": 240
+    },
+    {
+      "id": "cf02-s1",
+      "zoneCode": "CF-02",
+      "calibrationDueInDays": 120
+    },
+    {
+      "id": "cf02-s2",
+      "zoneCode": "CF-02",
+      "calibrationDueInDays": -10
+    },
+    {
+      "id": "seca-s1",
+      "zoneCode": "SECA",
+      "calibrationDueInDays": 300
+    },
+    {
+      "id": "seca-s2",
+      "zoneCode": "SECA",
+      "calibrationDueInDays": 90
+    }
+  ],
+  "docks": [
+    {
+      "code": "DOCA-01",
+      "name": "Doca 1"
+    },
+    {
+      "code": "DOCA-02",
+      "name": "Doca 2"
+    },
+    {
+      "code": "DOCA-03",
+      "name": "Doca 3"
+    }
+  ],
+  "positions": [
+    {
+      "code": "CF-01-A-01-1",
+      "zoneCode": "CF-01",
+      "aisle": "A",
+      "bay": 1,
+      "level": 1
+    },
+    {
+      "code": "CF-01-A-01-2",
+      "zoneCode": "CF-01",
+      "aisle": "A",
+      "bay": 1,
+      "level": 2
+    },
+    {
+      "code": "CF-01-A-02-1",
+      "zoneCode": "CF-01",
+      "aisle": "A",
+      "bay": 2,
+      "level": 1
+    },
+    {
+      "code": "CF-01-A-02-2",
+      "zoneCode": "CF-01",
+      "aisle": "A",
+      "bay": 2,
+      "level": 2
+    },
+    {
+      "code": "CF-01-A-03-1",
+      "zoneCode": "CF-01",
+      "aisle": "A",
+      "bay": 3,
+      "level": 1
+    },
+    {
+      "code": "CF-01-A-03-2",
+      "zoneCode": "CF-01",
+      "aisle": "A",
+      "bay": 3,
+      "level": 2
+    },
+    {
+      "code": "CF-01-A-04-1",
+      "zoneCode": "CF-01",
+      "aisle": "A",
+      "bay": 4,
+      "level": 1
+    },
+    {
+      "code": "CF-01-A-04-2",
+      "zoneCode": "CF-01",
+      "aisle": "A",
+      "bay": 4,
+      "level": 2
+    },
+    {
+      "code": "CF-02-A-01-1",
+      "zoneCode": "CF-02",
+      "aisle": "A",
+      "bay": 1,
+      "level": 1
+    },
+    {
+      "code": "CF-02-A-01-2",
+      "zoneCode": "CF-02",
+      "aisle": "A",
+      "bay": 1,
+      "level": 2
+    },
+    {
+      "code": "CF-02-A-02-1",
+      "zoneCode": "CF-02",
+      "aisle": "A",
+      "bay": 2,
+      "level": 1
+    },
+    {
+      "code": "CF-02-A-02-2",
+      "zoneCode": "CF-02",
+      "aisle": "A",
+      "bay": 2,
+      "level": 2
+    },
+    {
+      "code": "CF-02-A-03-1",
+      "zoneCode": "CF-02",
+      "aisle": "A",
+      "bay": 3,
+      "level": 1
+    },
+    {
+      "code": "CF-02-A-03-2",
+      "zoneCode": "CF-02",
+      "aisle": "A",
+      "bay": 3,
+      "level": 2
+    },
+    {
+      "code": "CF-02-A-04-1",
+      "zoneCode": "CF-02",
+      "aisle": "A",
+      "bay": 4,
+      "level": 1
+    },
+    {
+      "code": "CF-02-A-04-2",
+      "zoneCode": "CF-02",
+      "aisle": "A",
+      "bay": 4,
+      "level": 2
+    },
+    {
+      "code": "SECA-A-01-1",
+      "zoneCode": "SECA",
+      "aisle": "A",
+      "bay": 1,
+      "level": 1
+    },
+    {
+      "code": "SECA-A-01-2",
+      "zoneCode": "SECA",
+      "aisle": "A",
+      "bay": 1,
+      "level": 2
+    },
+    {
+      "code": "SECA-A-02-1",
+      "zoneCode": "SECA",
+      "aisle": "A",
+      "bay": 2,
+      "level": 1
+    },
+    {
+      "code": "SECA-A-02-2",
+      "zoneCode": "SECA",
+      "aisle": "A",
+      "bay": 2,
+      "level": 2
+    },
+    {
+      "code": "SECA-A-03-1",
+      "zoneCode": "SECA",
+      "aisle": "A",
+      "bay": 3,
+      "level": 1
+    },
+    {
+      "code": "SECA-A-03-2",
+      "zoneCode": "SECA",
+      "aisle": "A",
+      "bay": 3,
+      "level": 2
+    },
+    {
+      "code": "SECA-A-04-1",
+      "zoneCode": "SECA",
+      "aisle": "A",
+      "bay": 4,
+      "level": 1
+    },
+    {
+      "code": "SECA-A-04-2",
+      "zoneCode": "SECA",
+      "aisle": "A",
+      "bay": 4,
+      "level": 2
+    },
+    {
+      "code": "SECA-B-01-1",
+      "zoneCode": "SECA",
+      "aisle": "B",
+      "bay": 1,
+      "level": 1
+    },
+    {
+      "code": "SECA-B-01-2",
+      "zoneCode": "SECA",
+      "aisle": "B",
+      "bay": 1,
+      "level": 2
+    },
+    {
+      "code": "SECA-B-02-1",
+      "zoneCode": "SECA",
+      "aisle": "B",
+      "bay": 2,
+      "level": 1
+    },
+    {
+      "code": "SECA-B-02-2",
+      "zoneCode": "SECA",
+      "aisle": "B",
+      "bay": 2,
+      "level": 2
+    },
+    {
+      "code": "SECA-B-03-1",
+      "zoneCode": "SECA",
+      "aisle": "B",
+      "bay": 3,
+      "level": 1
+    },
+    {
+      "code": "SECA-B-03-2",
+      "zoneCode": "SECA",
+      "aisle": "B",
+      "bay": 3,
+      "level": 2
+    },
+    {
+      "code": "SECA-B-04-1",
+      "zoneCode": "SECA",
+      "aisle": "B",
+      "bay": 4,
+      "level": 1
+    },
+    {
+      "code": "SECA-B-04-2",
+      "zoneCode": "SECA",
+      "aisle": "B",
+      "bay": 4,
+      "level": 2
+    }
+  ],
+  "products": [
+    {
+      "sku": "RF-CRIO-10",
+      "name": "Crionavax",
+      "presentation": "frasco 10 doses",
+      "unit": "FR",
+      "storageCondition": "REFRIGERATED_2_8"
+    },
+    {
+      "sku": "RF-INSU-03",
+      "name": "Glicoternal 100 UI/mL",
+      "presentation": "caneta 3 mL",
+      "unit": "UN",
+      "storageCondition": "REFRIGERATED_2_8"
+    },
+    {
+      "sku": "RF-HEMO-05",
+      "name": "Hemofrin 5.000 UI",
+      "presentation": "ampola",
+      "unit": "AM",
+      "storageCondition": "REFRIGERATED_2_8"
+    },
+    {
+      "sku": "RF-DERM-02",
+      "name": "Dermoquil",
+      "presentation": "seringa 2 mL",
+      "unit": "UN",
+      "storageCondition": "REFRIGERATED_2_8"
+    },
+    {
+      "sku": "RF-OFTA-05",
+      "name": "Oftalvene colírio",
+      "presentation": "frasco 5 mL",
+      "unit": "FR",
+      "storageCondition": "REFRIGERATED_2_8"
+    },
+    {
+      "sku": "RF-SERU-20",
+      "name": "Serumtrix",
+      "presentation": "frasco 20 mL",
+      "unit": "FR",
+      "storageCondition": "REFRIGERATED_2_8"
+    },
+    {
+      "sku": "AM-DOLO-500",
+      "name": "Dolorine 500 mg",
+      "presentation": "caixa 20 comprimidos",
+      "unit": "CX",
+      "storageCondition": "AMBIENT_15_30"
+    },
+    {
+      "sku": "AM-GAST-20",
+      "name": "Gastrovel 20 mg",
+      "presentation": "caixa 28 cápsulas",
+      "unit": "CX",
+      "storageCondition": "AMBIENT_15_30"
+    },
+    {
+      "sku": "AM-TOSS-120",
+      "name": "Tossiquel xarope",
+      "presentation": "frasco 120 mL",
+      "unit": "FR",
+      "storageCondition": "AMBIENT_15_30"
+    },
+    {
+      "sku": "AM-VITC-1G",
+      "name": "Vitrazine C 1 g",
+      "presentation": "tubo 10 efervescentes",
+      "unit": "TB",
+      "storageCondition": "AMBIENT_15_30"
+    },
+    {
+      "sku": "AM-ALER-10",
+      "name": "Alergozan 10 mg",
+      "presentation": "caixa 12 comprimidos",
+      "unit": "CX",
+      "storageCondition": "AMBIENT_15_30"
+    },
+    {
+      "sku": "AM-HIDR-500",
+      "name": "Hidralen solução oral",
+      "presentation": "frasco 500 mL",
+      "unit": "FR",
+      "storageCondition": "AMBIENT_15_30"
+    }
+  ],
+  "lots": [
+    {
+      "id": "91c3a61d-ba87-53ff-aad9-19ac08cb1279",
+      "number": "CRV-2026-001",
+      "productSku": "RF-CRIO-10",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 394,
+      "expiresInDays": 20
+    },
+    {
+      "id": "1e051a94-8c9e-5811-92f4-224d27d0a8a8",
+      "number": "CRV-2026-002",
+      "productSku": "RF-CRIO-10",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 385,
+      "expiresInDays": 45
+    },
+    {
+      "id": "27087cb0-1fd7-5943-bcff-3cb85b0c16c6",
+      "number": "CRV-2026-003",
+      "productSku": "RF-CRIO-10",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 375,
+      "expiresInDays": 75
+    },
+    {
+      "id": "b56731db-6e86-53f3-88b2-3ce3f7df990f",
+      "number": "CRV-2026-004",
+      "productSku": "RF-CRIO-10",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 700,
+      "expiresInDays": -15
+    },
+    {
+      "id": "75126f81-e84a-5401-b501-d745d6f1cdbf",
+      "number": "GLT-2026-005",
+      "productSku": "RF-INSU-03",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 375,
+      "expiresInDays": 75
+    },
+    {
+      "id": "11c52f7d-ce11-515a-92c3-8fbf2ca0449b",
+      "number": "GLT-2026-006",
+      "productSku": "RF-INSU-03",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 360,
+      "expiresInDays": 120
+    },
+    {
+      "id": "b79fffaf-7f22-542c-9427-402efbb04383",
+      "number": "GLT-2026-007",
+      "productSku": "RF-INSU-03",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 334,
+      "expiresInDays": 200
+    },
+    {
+      "id": "9d8d8e5f-884d-5345-b8ff-d825505a1d6b",
+      "number": "GLT-2026-008",
+      "productSku": "RF-INSU-03",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 300,
+      "expiresInDays": 300
+    },
+    {
+      "id": "0d76f14e-dd93-5ec5-9d59-f250b7ebd6d4",
+      "number": "HMF-2026-009",
+      "productSku": "RF-HEMO-05",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 334,
+      "expiresInDays": 200
+    },
+    {
+      "id": "842e8e1a-9f6b-5582-8fd7-afaa52c693cb",
+      "number": "HMF-2026-010",
+      "productSku": "RF-HEMO-05",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 300,
+      "expiresInDays": 300
+    },
+    {
+      "id": "c14ea425-4dd4-5969-ab75-ce9b769d67ad",
+      "number": "HMF-2026-011",
+      "productSku": "RF-HEMO-05",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 260,
+      "expiresInDays": 420
+    },
+    {
+      "id": "a7cc94a4-1517-544f-b061-31cfedd79e76",
+      "number": "HMF-2026-012",
+      "productSku": "RF-HEMO-05",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 220,
+      "expiresInDays": 540
+    },
+    {
+      "id": "dad90693-7860-5619-bf5f-7456225d06cd",
+      "number": "DMQ-2026-013",
+      "productSku": "RF-DERM-02",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 260,
+      "expiresInDays": 420
+    },
+    {
+      "id": "16332281-98cd-504c-a836-87235edc701b",
+      "number": "DMQ-2026-014",
+      "productSku": "RF-DERM-02",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 220,
+      "expiresInDays": 540
+    },
+    {
+      "id": "6c78ff76-ec7e-54dd-98d8-c2d8041650ce",
+      "number": "DMQ-2026-015",
+      "productSku": "RF-DERM-02",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 160,
+      "expiresInDays": 720
+    },
+    {
+      "id": "89404ccb-e3cc-5dd1-9d86-4fa5c55420e4",
+      "number": "DMQ-2026-016",
+      "productSku": "RF-DERM-02",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 394,
+      "expiresInDays": 20
+    },
+    {
+      "id": "42832553-d6df-5991-9cb4-4d55cc060c2e",
+      "number": "OFV-2026-017",
+      "productSku": "RF-OFTA-05",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 160,
+      "expiresInDays": 720
+    },
+    {
+      "id": "7568cd52-b4ae-524d-bdf6-e9cc11710325",
+      "number": "OFV-2026-018",
+      "productSku": "RF-OFTA-05",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 394,
+      "expiresInDays": 20
+    },
+    {
+      "id": "c7f827d4-152b-58d5-a2cd-9219e9dad0b5",
+      "number": "OFV-2026-019",
+      "productSku": "RF-OFTA-05",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 385,
+      "expiresInDays": 45
+    },
+    {
+      "id": "9f554fca-f8cc-539c-a49a-68be29e5c0fd",
+      "number": "OFV-2026-020",
+      "productSku": "RF-OFTA-05",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 375,
+      "expiresInDays": 75
+    },
+    {
+      "id": "4ab7fdcb-569c-5c74-9b71-f132fbc42daf",
+      "number": "SRX-2026-021",
+      "productSku": "RF-SERU-20",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 385,
+      "expiresInDays": 45
+    },
+    {
+      "id": "4a6f1778-7491-517b-95d4-61e19f417998",
+      "number": "SRX-2026-022",
+      "productSku": "RF-SERU-20",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 375,
+      "expiresInDays": 75
+    },
+    {
+      "id": "13ed4095-ee85-5912-a1f3-31b78b72120c",
+      "number": "SRX-2026-023",
+      "productSku": "RF-SERU-20",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 360,
+      "expiresInDays": 120
+    },
+    {
+      "id": "449a28e5-ef48-56f9-bf91-08e822a0518e",
+      "number": "SRX-2026-024",
+      "productSku": "RF-SERU-20",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 334,
+      "expiresInDays": 200
+    },
+    {
+      "id": "79b80036-a4ce-5af5-981d-e1b64bf03c83",
+      "number": "DLR-2026-025",
+      "productSku": "AM-DOLO-500",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 360,
+      "expiresInDays": 120
+    },
+    {
+      "id": "b58dc18a-9ebc-54f0-a225-af76702c8b71",
+      "number": "DLR-2026-026",
+      "productSku": "AM-DOLO-500",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 334,
+      "expiresInDays": 200
+    },
+    {
+      "id": "726b29d8-381c-5af6-8b8d-e4b6503da38a",
+      "number": "DLR-2026-027",
+      "productSku": "AM-DOLO-500",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 700,
+      "expiresInDays": -15
+    },
+    {
+      "id": "e384943a-f567-5904-93b3-890a1d8e17e1",
+      "number": "GSV-2026-028",
+      "productSku": "AM-GAST-20",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 300,
+      "expiresInDays": 300
+    },
+    {
+      "id": "cbfc55b4-f926-5ea2-9110-a0a787e64e70",
+      "number": "GSV-2026-029",
+      "productSku": "AM-GAST-20",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 260,
+      "expiresInDays": 420
+    },
+    {
+      "id": "8543fb59-dabf-5735-b4e9-d969b375cd22",
+      "number": "GSV-2026-030",
+      "productSku": "AM-GAST-20",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 220,
+      "expiresInDays": 540
+    },
+    {
+      "id": "29107fa2-8183-5da8-adac-9efc61d003c7",
+      "number": "TSQ-2026-031",
+      "productSku": "AM-TOSS-120",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 220,
+      "expiresInDays": 540
+    },
+    {
+      "id": "dc78122f-6de3-5c16-bb26-99a9d26a84e7",
+      "number": "TSQ-2026-032",
+      "productSku": "AM-TOSS-120",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 160,
+      "expiresInDays": 720
+    },
+    {
+      "id": "388ade66-4f60-5d30-819b-8f7875cc7642",
+      "number": "TSQ-2026-033",
+      "productSku": "AM-TOSS-120",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 394,
+      "expiresInDays": 20
+    },
+    {
+      "id": "f0e4f5a5-b3a5-586d-9944-87164e0a70af",
+      "number": "VTZ-2026-034",
+      "productSku": "AM-VITC-1G",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 394,
+      "expiresInDays": 20
+    },
+    {
+      "id": "d3cb9ba7-77fb-55e8-9d4c-d5f4d822ae53",
+      "number": "VTZ-2026-035",
+      "productSku": "AM-VITC-1G",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 385,
+      "expiresInDays": 45
+    },
+    {
+      "id": "ce6e7102-ec42-5091-93be-6826e9b3154d",
+      "number": "VTZ-2026-036",
+      "productSku": "AM-VITC-1G",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 375,
+      "expiresInDays": 75
+    },
+    {
+      "id": "80077340-0844-56cb-8c15-61bd1e3096a3",
+      "number": "ALZ-2026-037",
+      "productSku": "AM-ALER-10",
+      "ownerId": "DEP-BETA",
+      "manufacturedDaysAgo": 375,
+      "expiresInDays": 75
+    },
+    {
+      "id": "0df4a1f8-50e3-5ab2-871e-ce46655549dd",
+      "number": "ALZ-2026-038",
+      "productSku": "AM-ALER-10",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 360,
+      "expiresInDays": 120
+    },
+    {
+      "id": "8c5f031a-3019-5c06-89e4-8c9b0f2ad7de",
+      "number": "HDL-2026-039",
+      "productSku": "AM-HIDR-500",
+      "ownerId": "DEP-GAMA",
+      "manufacturedDaysAgo": 334,
+      "expiresInDays": 200
+    },
+    {
+      "id": "8287b789-c244-5b55-84af-aed641c6d0c5",
+      "number": "HDL-2026-040",
+      "productSku": "AM-HIDR-500",
+      "ownerId": "DEP-ALFA",
+      "manufacturedDaysAgo": 300,
+      "expiresInDays": 300
+    }
+  ],
+  "stock": [
+    {
+      "lotNumber": "CRV-2026-001",
+      "positionCode": "CF-01-A-01-1",
+      "quantity": 40
+    },
+    {
+      "lotNumber": "CRV-2026-001",
+      "positionCode": "CF-02-A-02-2",
+      "quantity": 40
+    },
+    {
+      "lotNumber": "CRV-2026-002",
+      "positionCode": "CF-02-A-01-1",
+      "quantity": 100
+    },
+    {
+      "lotNumber": "CRV-2026-003",
+      "positionCode": "CF-01-A-01-2",
+      "quantity": 120
+    },
+    {
+      "lotNumber": "CRV-2026-004",
+      "positionCode": "CF-02-A-01-2",
+      "quantity": 140
+    },
+    {
+      "lotNumber": "GLT-2026-005",
+      "positionCode": "CF-01-A-02-1",
+      "quantity": 160
+    },
+    {
+      "lotNumber": "GLT-2026-006",
+      "positionCode": "CF-02-A-02-1",
+      "quantity": 180
+    },
+    {
+      "lotNumber": "GLT-2026-007",
+      "positionCode": "CF-01-A-02-2",
+      "quantity": 200
+    },
+    {
+      "lotNumber": "GLT-2026-008",
+      "positionCode": "CF-02-A-02-2",
+      "quantity": 220
+    },
+    {
+      "lotNumber": "HMF-2026-009",
+      "positionCode": "CF-01-A-03-1",
+      "quantity": 30
+    },
+    {
+      "lotNumber": "HMF-2026-009",
+      "positionCode": "CF-02-A-04-2",
+      "quantity": 30
+    },
+    {
+      "lotNumber": "HMF-2026-010",
+      "positionCode": "CF-02-A-03-1",
+      "quantity": 80
+    },
+    {
+      "lotNumber": "HMF-2026-011",
+      "positionCode": "CF-01-A-03-2",
+      "quantity": 100
+    },
+    {
+      "lotNumber": "HMF-2026-012",
+      "positionCode": "CF-02-A-03-2",
+      "quantity": 120
+    },
+    {
+      "lotNumber": "DMQ-2026-013",
+      "positionCode": "CF-01-A-04-1",
+      "quantity": 140
+    },
+    {
+      "lotNumber": "DMQ-2026-014",
+      "positionCode": "CF-02-A-04-1",
+      "quantity": 160
+    },
+    {
+      "lotNumber": "DMQ-2026-015",
+      "positionCode": "CF-01-A-04-2",
+      "quantity": 180
+    },
+    {
+      "lotNumber": "DMQ-2026-016",
+      "positionCode": "CF-02-A-04-2",
+      "quantity": 200
+    },
+    {
+      "lotNumber": "OFV-2026-017",
+      "positionCode": "CF-01-A-01-1",
+      "quantity": 110
+    },
+    {
+      "lotNumber": "OFV-2026-017",
+      "positionCode": "CF-02-A-02-2",
+      "quantity": 110
+    },
+    {
+      "lotNumber": "OFV-2026-018",
+      "positionCode": "CF-02-A-01-1",
+      "quantity": 60
+    },
+    {
+      "lotNumber": "OFV-2026-019",
+      "positionCode": "CF-01-A-01-2",
+      "quantity": 80
+    },
+    {
+      "lotNumber": "OFV-2026-020",
+      "positionCode": "CF-02-A-01-2",
+      "quantity": 100
+    },
+    {
+      "lotNumber": "SRX-2026-021",
+      "positionCode": "CF-01-A-02-1",
+      "quantity": 120
+    },
+    {
+      "lotNumber": "SRX-2026-022",
+      "positionCode": "CF-02-A-02-1",
+      "quantity": 140
+    },
+    {
+      "lotNumber": "SRX-2026-023",
+      "positionCode": "CF-01-A-02-2",
+      "quantity": 160
+    },
+    {
+      "lotNumber": "SRX-2026-024",
+      "positionCode": "CF-02-A-02-2",
+      "quantity": 180
+    },
+    {
+      "lotNumber": "DLR-2026-025",
+      "positionCode": "SECA-A-01-1",
+      "quantity": 200
+    },
+    {
+      "lotNumber": "DLR-2026-026",
+      "positionCode": "SECA-A-01-2",
+      "quantity": 220
+    },
+    {
+      "lotNumber": "DLR-2026-027",
+      "positionCode": "SECA-A-02-1",
+      "quantity": 60
+    },
+    {
+      "lotNumber": "GSV-2026-028",
+      "positionCode": "SECA-A-02-2",
+      "quantity": 80
+    },
+    {
+      "lotNumber": "GSV-2026-029",
+      "positionCode": "SECA-A-03-1",
+      "quantity": 100
+    },
+    {
+      "lotNumber": "GSV-2026-030",
+      "positionCode": "SECA-A-03-2",
+      "quantity": 120
+    },
+    {
+      "lotNumber": "TSQ-2026-031",
+      "positionCode": "SECA-A-04-1",
+      "quantity": 140
+    },
+    {
+      "lotNumber": "TSQ-2026-032",
+      "positionCode": "SECA-A-04-2",
+      "quantity": 160
+    },
+    {
+      "lotNumber": "TSQ-2026-033",
+      "positionCode": "SECA-B-01-1",
+      "quantity": 180
+    },
+    {
+      "lotNumber": "VTZ-2026-034",
+      "positionCode": "SECA-B-01-2",
+      "quantity": 200
+    },
+    {
+      "lotNumber": "VTZ-2026-035",
+      "positionCode": "SECA-B-02-1",
+      "quantity": 220
+    },
+    {
+      "lotNumber": "VTZ-2026-036",
+      "positionCode": "SECA-B-02-2",
+      "quantity": 60
+    },
+    {
+      "lotNumber": "ALZ-2026-037",
+      "positionCode": "SECA-B-03-1",
+      "quantity": 80
+    },
+    {
+      "lotNumber": "ALZ-2026-038",
+      "positionCode": "SECA-B-03-2",
+      "quantity": 100
+    },
+    {
+      "lotNumber": "HDL-2026-039",
+      "positionCode": "SECA-B-04-1",
+      "quantity": 120
+    },
+    {
+      "lotNumber": "HDL-2026-040",
+      "positionCode": "SECA-B-04-2",
+      "quantity": 140
+    }
+  ],
+  "orders": [
+    {
+      "id": "2acbe5b5-dda6-5e61-8b6b-8215e36cb9cc",
+      "number": "PED-000101",
+      "ownerId": "DEP-ALFA",
+      "destination": "Destino fictício 01",
+      "dockCode": "DOCA-03",
+      "lines": [
+        {
+          "productSku": "RF-CRIO-10",
+          "quantity": 13
+        }
+      ]
+    },
+    {
+      "id": "229e1f5a-1f2e-5e2f-81e3-7fca2d3a7c28",
+      "number": "PED-000102",
+      "ownerId": "DEP-ALFA",
+      "destination": "Destino fictício 02",
+      "dockCode": "DOCA-01",
+      "lines": [
+        {
+          "productSku": "RF-DERM-02",
+          "quantity": 5
+        },
+        {
+          "productSku": "RF-HEMO-05",
+          "quantity": 5
+        }
+      ]
+    },
+    {
+      "id": "8a262411-3e5f-5681-8935-56df66038149",
+      "number": "PED-000103",
+      "ownerId": "DEP-ALFA",
+      "destination": "Destino fictício 03",
+      "dockCode": "DOCA-02",
+      "lines": [
+        {
+          "productSku": "RF-HEMO-05",
+          "quantity": 12
+        },
+        {
+          "productSku": "RF-INSU-03",
+          "quantity": 12
+        },
+        {
+          "productSku": "RF-OFTA-05",
+          "quantity": 12
+        }
+      ]
+    },
+    {
+      "id": "8d07cdd8-c3c9-514c-b3fe-7658e19c965a",
+      "number": "PED-000104",
+      "ownerId": "DEP-ALFA",
+      "destination": "Destino fictício 04",
+      "dockCode": "DOCA-03",
+      "lines": [
+        {
+          "productSku": "RF-INSU-03",
+          "quantity": 19
+        }
+      ]
+    },
+    {
+      "id": "4dc84da2-1590-5651-a998-9ab3dd600b38",
+      "number": "PED-000105",
+      "ownerId": "DEP-ALFA",
+      "destination": "Destino fictício 05",
+      "dockCode": "DOCA-01",
+      "lines": [
+        {
+          "productSku": "RF-OFTA-05",
+          "quantity": 5
+        },
+        {
+          "productSku": "RF-SERU-20",
+          "quantity": 5
+        }
+      ]
+    },
+    {
+      "id": "c00e7141-436e-5b97-91cf-14cdd4e03376",
+      "number": "PED-000106",
+      "ownerId": "DEP-BETA",
+      "destination": "Destino fictício 06",
+      "dockCode": "DOCA-02",
+      "lines": [
+        {
+          "productSku": "RF-CRIO-10",
+          "quantity": 12
+        }
+      ]
+    },
+    {
+      "id": "00b6a020-0ce7-55ea-9625-0732098ab1e7",
+      "number": "PED-000107",
+      "ownerId": "DEP-BETA",
+      "destination": "Destino fictício 07",
+      "dockCode": "DOCA-03",
+      "lines": [
+        {
+          "productSku": "RF-DERM-02",
+          "quantity": 19
+        },
+        {
+          "productSku": "RF-HEMO-05",
+          "quantity": 16
+        }
+      ]
+    },
+    {
+      "id": "6db02165-9bc9-58a0-86e6-79230703f78e",
+      "number": "PED-000108",
+      "ownerId": "DEP-BETA",
+      "destination": "Destino fictício 08",
+      "dockCode": "DOCA-01",
+      "lines": [
+        {
+          "productSku": "RF-HEMO-05",
+          "quantity": 5
+        },
+        {
+          "productSku": "RF-INSU-03",
+          "quantity": 5
+        },
+        {
+          "productSku": "RF-OFTA-05",
+          "quantity": 5
+        }
+      ]
+    },
+    {
+      "id": "b4a302ac-e498-5bef-8afb-efde6108ef33",
+      "number": "PED-000109",
+      "ownerId": "DEP-BETA",
+      "destination": "Destino fictício 09",
+      "dockCode": "DOCA-02",
+      "lines": [
+        {
+          "productSku": "RF-INSU-03",
+          "quantity": 12
+        }
+      ]
+    },
+    {
+      "id": "e3ecd6d5-3e2f-553a-ba7d-4115665c1810",
+      "number": "PED-000110",
+      "ownerId": "DEP-BETA",
+      "destination": "Destino fictício 10",
+      "dockCode": "DOCA-03",
+      "lines": [
+        {
+          "productSku": "RF-OFTA-05",
+          "quantity": 19
+        },
+        {
+          "productSku": "RF-SERU-20",
+          "quantity": 19
+        }
+      ]
+    },
+    {
+      "id": "61d2f8f4-a86d-5a74-a23d-bbf3ca4eb73b",
+      "number": "PED-000111",
+      "ownerId": "DEP-GAMA",
+      "destination": "Destino fictício 11",
+      "dockCode": "DOCA-01",
+      "lines": [
+        {
+          "productSku": "RF-CRIO-10",
+          "quantity": 5
+        }
+      ]
+    },
+    {
+      "id": "bd7cde43-58fc-5ad5-a5af-465d3139e7a7",
+      "number": "PED-000112",
+      "ownerId": "DEP-GAMA",
+      "destination": "Destino fictício 12",
+      "dockCode": "DOCA-02",
+      "lines": [
+        {
+          "productSku": "RF-DERM-02",
+          "quantity": 12
+        },
+        {
+          "productSku": "RF-HEMO-05",
+          "quantity": 12
+        }
+      ]
+    },
+    {
+      "id": "b058e084-1713-5f07-ba5e-de3e11135b30",
+      "number": "PED-000113",
+      "ownerId": "DEP-GAMA",
+      "destination": "Destino fictício 13",
+      "dockCode": "DOCA-03",
+      "lines": [
+        {
+          "productSku": "RF-HEMO-05",
+          "quantity": 19
+        },
+        {
+          "productSku": "RF-INSU-03",
+          "quantity": 19
+        },
+        {
+          "productSku": "RF-OFTA-05",
+          "quantity": 10
+        }
+      ]
+    },
+    {
+      "id": "95f15e6b-3eba-53cc-996b-63cbd227f299",
+      "number": "PED-000114",
+      "ownerId": "DEP-GAMA",
+      "destination": "Destino fictício 14",
+      "dockCode": "DOCA-01",
+      "lines": [
+        {
+          "productSku": "RF-INSU-03",
+          "quantity": 5
+        }
+      ]
+    },
+    {
+      "id": "a07a04d8-0339-59d0-b928-18a449d9faf1",
+      "number": "PED-000115",
+      "ownerId": "DEP-GAMA",
+      "destination": "Destino fictício 15",
+      "dockCode": "DOCA-02",
+      "lines": [
+        {
+          "productSku": "RF-OFTA-05",
+          "quantity": 10
+        },
+        {
+          "productSku": "RF-SERU-20",
+          "quantity": 12
+        }
+      ]
+    }
+  ]
+}

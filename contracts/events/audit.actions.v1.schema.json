@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://torre.example/contracts/events/audit.actions.v1.schema.json",
+  "title": "Eventos do tópico audit.actions.v1 (produtor: bff). Subject = alvo da ação.",
+  "$defs": {
+    "UserAction": {
+      "description": "Ação humana pedida ao BFF, permitida ou negada pelo servidor.",
+      "type": "object",
+      "required": ["requestId", "actor", "action", "target", "outcome", "reason", "at"],
+      "properties": {
+        "requestId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "actor": { "$ref": "common.v1.schema.json#/$defs/actor" },
+        "action": {
+          "enum": [
+            "quarantine.release",
+            "quarantine.reject",
+            "order.reallocate",
+            "order.ship",
+            "order.cancel",
+            "simulator.command",
+            "audit.verify"
+          ]
+        },
+        "target": {
+          "type": "object",
+          "required": ["kind", "id"],
+          "properties": {
+            "kind": { "enum": ["HOLD", "ORDER", "SIMULATOR", "AUDIT_CHAIN"] },
+            "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+          },
+          "additionalProperties": false
+        },
+        "outcome": { "enum": ["ALLOWED", "DENIED", "FAILED"] },
+        "reason": { "oneOf": [{ "type": "string", "maxLength": 500 }, { "type": "null" }] },
+        "at": { "$ref": "common.v1.schema.json#/$defs/timestamp" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

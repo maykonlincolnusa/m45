@@ -1,0 +1,51 @@
+[
+  {
+    "specversion": "1.0",
+    "id": "2d8b5c3a-0e4f-4a71-9c32-666666666601",
+    "type": "torre.orders.order.status.changed.v1",
+    "source": "/torre/orders",
+    "time": "2026-12-23T13:05:32.000Z",
+    "subject": "5a0d7e5c-2061-4293-9e54-555555555502",
+    "correlationid": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+    "causationid": "1c7a4b2f-9d3e-4f60-8b21-222222222201",
+    "datacontenttype": "application/json",
+    "data": {
+      "orderId": "5a0d7e5c-2061-4293-9e54-555555555502",
+      "orderNumber": "PED-000102",
+      "ownerId": "DEP-ALFA",
+      "from": "RESERVED",
+      "to": "BLOCKED",
+      "reason": {
+        "code": "QUARANTINE",
+        "excursionId": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+        "holdIds": ["3e8b5c3a-0e4f-4071-9c32-333333333301"]
+      },
+      "dockCode": null,
+      "changedAt": "2026-12-23T13:05:32.000Z",
+      "changedBy": { "kind": "system", "id": "orders", "name": "orders" }
+    }
+  },
+  {
+    "specversion": "1.0",
+    "id": "2d8b5c3a-0e4f-4a71-9c32-666666666602",
+    "type": "torre.orders.order.reallocated.v1",
+    "source": "/torre/orders",
+    "time": "2026-12-23T13:30:00.000Z",
+    "subject": "5a0d7e5c-2061-4293-9e54-555555555502",
+    "correlationid": "7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01",
+    "datacontenttype": "application/json",
+    "data": {
+      "orderId": "5a0d7e5c-2061-4293-9e54-555555555502",
+      "orderNumber": "PED-000102",
+      "ownerId": "DEP-ALFA",
+      "previous": [
+        { "lotId": "4f9c6d4b-1f50-4182-8d43-444444444401", "lotNumber": "CRV-2026-014", "positionCode": "CF-01-A-01-1", "quantity": 20 }
+      ],
+      "current": [
+        { "lotId": "4f9c6d4b-1f50-4182-8d43-444444444401", "lotNumber": "CRV-2026-014", "positionCode": "CF-02-A-01-1", "quantity": 20 }
+      ],
+      "reallocatedAt": "2026-12-23T13:30:00.000Z",
+      "reallocatedBy": { "kind": "user", "id": "b1d2e3f4-0000-4000-8000-000000000001", "name": "operador.demo", "roles": ["operator"] }
+    }
+  }
+]

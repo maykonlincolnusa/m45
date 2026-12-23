@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://torre.example/contracts/events/envelope.v1.schema.json",
+  "title": "Envelope CloudEvents 1.0 (modo estruturado, JSON) da TORRE",
+  "description": "O subject é sempre a chave de partição: a zona (telemetria e estoque) ou o pedido (pedidos). O correlationid nasce na excursão e segue até a auditoria.",
+  "type": "object",
+  "required": ["specversion", "id", "type", "source", "time", "subject", "correlationid", "datacontenttype", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+    "type": { "type": "string", "pattern": "^torre\\.[a-z]+(\\.[a-z]+)+\\.v[0-9]+$" },
+    "source": { "enum": ["/torre/telemetry", "/torre/inventory", "/torre/orders", "/torre/audit", "/torre/bff"] },
+    "time": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+    "subject": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "correlationid": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+    "causationid": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+    "datacontenttype": { "const": "application/json" },
+    "data": { "type": "object" }
+  },
+  "additionalProperties": false
+}
