@@ -1,6 +1,6 @@
 # TORRE
 
-**Torre de controle para galpões logísticos.** Temperatura das zonas, estoque por lote e pedidos no mesmo fluxo de eventos. Quando uma câmara fria sai da faixa, a TORRE coloca em quarentena os lotes afetados antes que eles sejam expedidos. Cada decisão fica numa trilha de auditoria à prova de adulteração.
+**Torre de controle para operações logísticas: uma plataforma só, para várias frentes operacionais.** Galpão e armazenagem, farma, alimentos, produtos químicos, e-commerce e entrega para marketplaces, energia e automação industrial usam o mesmo núcleo: sensores, estoque por lote, pedidos, regras e trilha de auditoria num único fluxo de eventos. Na demonstração atual, quando uma câmara fria sai da faixa, a TORRE coloca em quarentena os lotes afetados antes que eles sejam expedidos. Cada decisão fica numa trilha de auditoria em que a adulteração é detectável.
 
 [![ci](https://github.com/maykonlincolnusa/m45/actions/workflows/ci.yml/badge.svg)](https://github.com/maykonlincolnusa/m45/actions/workflows/ci.yml)
 
@@ -9,6 +9,7 @@
 ## Sumário
 
 - [O problema](#o-problema)
+- [Uma plataforma, várias frentes operacionais](#uma-plataforma-várias-frentes-operacionais)
 - [A cena demonstrada](#a-cena-demonstrada)
 - [Situação atual](#situação-atual)
 - [Arquitetura](#arquitetura)
@@ -26,6 +27,22 @@
 Na armazenagem refrigerada, um produto que passa tempo demais fora da faixa de temperatura pode ficar comprometido. Em muitos galpões, porém, o alarme de temperatura e o sistema de estoque não se falam. O alarme toca, mas o lote continua disponível para separação até alguém bloqueá-lo à mão. Nesse intervalo, o produto pode ser expedido.
 
 A TORRE liga as duas pontas. A leitura do sensor vira excursão, a excursão vira quarentena, e a quarentena bloqueia o pedido. Tudo acontece sem passo manual no meio, com rastreabilidade de ponta a ponta. Só a liberação do lote é humana: a equipe da qualidade decide, com justificativa, e a decisão fica registrada.
+
+## Uma plataforma, várias frentes operacionais
+
+A TORRE não tem um sistema por segmento: não existe um serviço de química, outro de e-commerce e outro de energia. Os serviços são divididos por **capacidade**. Cada frente operacional combina as mesmas capacidades com a própria configuração, como faixa de temperatura da zona, condição de armazenagem do produto, motivo de bloqueio e regras.
+
+| Capacidade | Situação | Uso nas frentes |
+| --- | --- | --- |
+| Telemetria de zonas e sensores: faixa, tempo fora da faixa, sensor sem sinal, divergência | No ar | Câmara fria de farma e alimentos, qualquer área com condição controlada |
+| Estoque por lote, validade, posição e depositante, com quarentena | No ar | Galpão próprio, operador logístico, sellers de marketplace |
+| Pedidos: reserva FEFO, bloqueio, reatendimento e expedição | No ar | Expedição de qualquer frente, inclusive entrega de e-commerce |
+| Trilha de auditoria encadeada por hash | Em construção (Etapa 5) | Toda decisão humana e todo evento de todas as frentes |
+| Motor de regras de compatibilidade de armazenagem, leitura de ficha de segurança, alertas | Planejada (Fase 2) | Produtos químicos; os alertas servem a todas as frentes |
+| Canais de venda, frota, previsão de demanda e cruzamento de dados | Planejada (Fase 3) | E-commerce e entrega; a previsão serve a qualquer estoque |
+| Leitura de equipamentos (somente leitura) e detecção de comportamento anormal | Planejada (Fase 4) | Energia, indústria e automação |
+
+Cada empresa recebe a própria instalação, com a configuração da sua operação ([0004](docs/decisoes/0004-escopo-depositante-e-nucleo-neutro.md)).
 
 ## A cena demonstrada
 
@@ -337,7 +354,7 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
 
 ## Roteiro
 
-O núcleo é neutro de segmento: condição de armazenagem, perfil de telemetria da zona e motivo de bloqueio são configuração. As fases seguintes reaproveitam o mesmo núcleo.
+O núcleo é neutro de segmento: condição de armazenagem, perfil de telemetria da zona e motivo de bloqueio são configuração. Cada fase acrescenta capacidades ao mesmo núcleo, e elas ficam disponíveis para qualquer frente operacional, não só para a frente que dá nome à fase.
 
 | Fase | Foco |
 | --- | --- |

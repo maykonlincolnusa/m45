@@ -31,7 +31,11 @@ A TORRE deve servir tanto a grandes marketplaces e operadores logísticos quanto
 
    Revisão de 2026-12-23: a ordem inicial (2 alimentício, 3 químico, 4 e-commerce, 5 energia) foi substituída pela ordem acima. O alimentício não tem fase própria: usa o núcleo neutro e a cadeia fria da Fase 1 (perfis de zona por configuração).
 
-5. **Nenhum nome real no repositório.** Empresas citadas como público-alvo não aparecem em código, seed, telas ou documentação. Os textos falam em "marketplaces, operadores logísticos e empresas de menor porte". Depositantes, produtos e o galpão do seed são inventados e marcados como fictícios.
+5. **Uma plataforma para várias frentes operacionais, nunca um sistema por segmento** (revisão de 2026-12-23). Galpão e armazenagem, farma, alimentos, químicos, e-commerce e entrega, energia e automação industrial são frentes da mesma plataforma.
+   - Os serviços são divididos por capacidade: telemetria, estoque, pedidos, auditoria e painel.
+   - O nome de uma fase indica a cena que a demonstra, não um produto separado.
+   - Os serviços novos das fases seguintes seguem a mesma regra e ficam disponíveis para qualquer frente: motor de regras, leitura de ficha de segurança, alertas, canais de venda, previsão de demanda, gateway de borda e detecção em automação.
+6. **Nenhum nome real no repositório.** Empresas citadas como público-alvo não aparecem em código, seed, telas ou documentação. Os textos falam em "marketplaces, operadores logísticos e empresas de menor porte". Depositantes, produtos e o galpão do seed são inventados e marcados como fictícios.
 
 ## Consequências
 
