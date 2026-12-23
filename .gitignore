@@ -1,0 +1,34 @@
+# Secrets: generated locally by script, never committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Go
+/services/go/bin/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Tooling / OS
+.DS_Store
+.idea/
+.vscode/
+coverage/
+*.log
