@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { qs } from '@/lib/api';
 import { LOT_STATUS, fmtDay } from '@/lib/labels';
 import { useData } from '../providers';
-import { Badge, Loading, Panel } from '../ui';
+import { Badge, Loading, Panel, Stat, StatusChips } from '../ui';
 
 const ZONES = ['', 'CF-01', 'CF-02', 'SECA'];
 
@@ -13,6 +13,11 @@ export default function LotsPage() {
   const [filter, setFilter] = useState(form);
   const lots = useData(`/api/lots${qs(filter)}`, { on: ['torre.inventory.'] });
   const list = lots.data?.balances ?? [];
+  const sum = (k) => list.reduce((n, b) => n + (b[k] ?? 0), 0);
+  const pickStatus = (status) => {
+    setForm({ ...form, status });
+    setFilter({ ...filter, status });
+  };
   const submit = (e) => {
     e.preventDefault();
     setFilter({ ...form, q: form.q.trim() });
@@ -40,6 +45,15 @@ export default function LotsPage() {
         </label>
         <button type="submit" className="primary">Buscar</button>
       </form>
+      {list.length ? (
+        <div className="stats">
+          <Stat label="saldos listados" value={list.length} icon="box" />
+          <Stat label="unidades em estoque" value={sum('onHand').toLocaleString('pt-BR')} icon="box" />
+          <Stat label="unidades disponíveis" value={sum('available').toLocaleString('pt-BR')} tone="ok" icon="check" />
+          <Stat label="unidades reservadas" value={sum('reserved').toLocaleString('pt-BR')} tone="info" icon="truck" />
+        </div>
+      ) : null}
+      <StatusChips items={list.map((b) => b.status)} map={LOT_STATUS} value={filter.status} onChange={pickStatus} />
       <Panel>
         <Loading error={lots.error} loading={lots.loading && !lots.data} empty={list.length === 0 ? 'Nenhum saldo encontrado.' : null}>
           <div className="table-wrap">

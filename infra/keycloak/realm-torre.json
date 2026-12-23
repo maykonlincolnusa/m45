@@ -31,6 +31,10 @@
       {
         "name": "manager",
         "description": "Gestor: acompanha a operação e comanda o simulador"
+      },
+      {
+        "name": "viewer",
+        "description": "Modo TV: só a conta de serviço do BFF; lê zonas, quarentenas abertas e pedidos bloqueados, sem nenhuma ação e sem entrar no painel"
       }
     ]
   },
@@ -38,7 +42,7 @@
     {
       "clientId": "torre-bff",
       "name": "TORRE BFF",
-      "description": "Cliente confidencial do BFF (fluxo authorization code com PKCE)",
+      "description": "Cliente confidencial do BFF (fluxo authorization code com PKCE); a conta de serviço, com o perfil viewer, serve só ao modo TV",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -47,7 +51,7 @@
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": false,
+      "serviceAccountsEnabled": true,
       "frontchannelLogout": true,
       "redirectUris": [
         "http://localhost:4000/auth/callback"
@@ -161,6 +165,14 @@
     }
   ],
   "users": [
+    {
+      "username": "service-account-torre-bff",
+      "enabled": true,
+      "serviceAccountClientId": "torre-bff",
+      "realmRoles": [
+        "viewer"
+      ]
+    },
     {
       "username": "operador.demo",
       "enabled": true,

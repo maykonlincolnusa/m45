@@ -140,7 +140,7 @@ public static partial class Api
                  ORDER BY o.updated_at DESC, o.number LIMIT 500
                 """, new { Status = status, Lot = lotId }, cancellationToken: ct));
             return Results.Json(new { orders = rows.Select(View) });
-        });
+        }).RequireAuthorization("people-or-tv");
 
         app.MapGet("/orders/{id:guid}", async (Guid id, CancellationToken ct) =>
             await DetailAsync(id, ct) is { } detail ? Results.Json(detail) : Results.NotFound(new { error = "pedido não encontrado" }));

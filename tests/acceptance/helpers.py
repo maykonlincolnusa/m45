@@ -222,15 +222,17 @@ _tokens: dict[str, tuple[float, str]] = {}
 
 def token(username: str) -> str:
     """Access token of a demo user (password grant of the test-only client of the demo realm)."""
+    # Wall clock, as the token's exp: a monotonic clock stops while the machine sleeps, and a token that looks
+    # fresh to it may already be expired for the services.
     cached = _tokens.get(username)
-    if cached and cached[0] > time.monotonic():
+    if cached and cached[0] > time.time():
         return cached[1]
     r = httpx.post(KEYCLOAK_TOKEN_URL, timeout=10, data={
         "grant_type": "password", "client_id": "torre-tests", "client_secret": env("OIDC_TESTS_CLIENT_SECRET"),
         "username": username, "password": env(DEMO_USERS[username]), "scope": "openid"})
     assert r.status_code == 200, r.text
     body = r.json()
-    _tokens[username] = (time.monotonic() + body["expires_in"] - 30, body["access_token"])
+    _tokens[username] = (time.time() + body["expires_in"] - 30, body["access_token"])
     return body["access_token"]
 
 

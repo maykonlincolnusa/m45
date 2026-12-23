@@ -42,6 +42,50 @@ const PATHS = {
     </>
   ),
   live: <circle cx="8" cy="8" r="3.5" />,
+  tower: (
+    <>
+      <path d="M6 14.5l1-9h2l1 9M5 14.5h6" />
+      <path d="M4.5 3.5a5 5 0 0 1 7 0M3 2a7 7 0 0 1 10 0" />
+    </>
+  ),
+  box: (
+    <>
+      <path d="M2 4.8L8 2l6 2.8v6.4L8 14l-6-2.8z" />
+      <path d="M2 4.8L8 7.6l6-2.8M8 7.6V14" />
+    </>
+  ),
+  truck: (
+    <>
+      <path d="M1.5 3.5h8v7h-8zM9.5 6h3l2 2.5v2h-5" />
+      <circle cx="4.5" cy="12" r="1.3" />
+      <circle cx="11.5" cy="12" r="1.3" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M8 1.5l5.5 2v4c0 3.3-2.3 5.8-5.5 7-3.2-1.2-5.5-3.7-5.5-7v-4z" />
+      <path d="M5.5 8l1.8 1.8L10.7 6.4" />
+    </>
+  ),
+  thermo: (
+    <>
+      <path d="M6.5 9.6V3a1.5 1.5 0 0 1 3 0v6.6a2.8 2.8 0 1 1-3 0z" />
+      <path d="M8 6.5v4.5" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z" />
+      <path d="M6.6 14a1.5 1.5 0 0 0 2.8 0" />
+    </>
+  ),
+  tv: (
+    <>
+      <rect x="1.5" y="3" width="13" height="8.5" rx="1" />
+      <path d="M5.5 14.5h5" />
+    </>
+  ),
+  arrow: <path d="M3 8h10M9.5 4.5L13 8l-3.5 3.5" />,
 };
 
 export function Icon({ name, title }) {
@@ -110,4 +154,65 @@ export function Loading({ error, loading, empty, children }) {
   if (loading) return <p className="muted">Carregando…</p>;
   if (empty) return <p className="muted">{empty}</p>;
   return children;
+}
+
+/** Small trend line of real readings: one value per time bucket, with the allowed range as a band. */
+export function Sparkline({ values, minC, maxC, label }) {
+  const W = 240;
+  const H = 46;
+  const nums = values.filter((v) => typeof v === 'number');
+  if (nums.length < 2) return <p className="muted small spark-empty">Juntando leituras para a curva…</p>;
+  const lo = Math.min(...nums, minC) - 1;
+  const hi = Math.max(...nums, maxC) + 1;
+  const x = (i) => (i / (values.length - 1)) * W;
+  const y = (c) => 2 + ((hi - c) / (hi - lo || 1)) * (H - 4);
+  const pts = values.map((v, i) => (typeof v === 'number' ? `${x(i).toFixed(1)},${y(v).toFixed(1)}` : null)).filter(Boolean);
+  const last = nums[nums.length - 1];
+  const out = last < minC || last > maxC;
+  return (
+    <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={label}>
+      <rect className="spark-band" x="0" width={W} y={y(maxC)} height={Math.max(1, y(minC) - y(maxC))} />
+      <polyline className={`spark-line ${out ? 'spark-out' : ''}`} points={pts.join(' ')} />
+    </svg>
+  );
+}
+
+/** Where the current temperature sits against the allowed range. */
+export function RangeGauge({ value, minC, maxC }) {
+  const W = 240;
+  const lo = Math.min(minC - 4, typeof value === 'number' ? value - 1 : minC - 4);
+  const hi = Math.max(maxC + 4, typeof value === 'number' ? value + 1 : maxC + 4);
+  const x = (c) => ((c - lo) / (hi - lo)) * W;
+  const known = typeof value === 'number';
+  const out = known && (value < minC || value > maxC);
+  return (
+    <svg className="gauge" viewBox={`0 0 ${W} 22`} role="img"
+      aria-label={known ? `Temperatura dentro da escala de ${minC} a ${maxC} °C` : 'Sem leitura'}>
+      <rect className="gauge-track" x="0" y="8" width={W} height="6" rx="3" />
+      <rect className="gauge-band" x={x(minC)} y="8" width={x(maxC) - x(minC)} height="6" />
+      <text className="gauge-tick" x={x(minC)} y="22" textAnchor="middle">{minC}°</text>
+      <text className="gauge-tick" x={x(maxC)} y="22" textAnchor="middle">{maxC}°</text>
+      {known ? <circle className={`gauge-dot ${out ? 'gauge-out' : ''}`} cx={x(value)} cy="11" r="5.5" /> : null}
+    </svg>
+  );
+}
+
+/** Counts per status, as clickable chips; the list itself comes from the services. */
+export function StatusChips({ items, map, value, onChange }) {
+  const counts = {};
+  for (const it of items) counts[it] = (counts[it] ?? 0) + 1;
+  const keys = Object.keys(map).filter((k) => counts[k]);
+  if (keys.length === 0) return null;
+  return (
+    <div className="chips" role="group" aria-label="Resumo por situação">
+      {keys.map((k) => (
+        <button key={k} type="button" className={`chip tone-${map[k].tone} ${value === k ? 'chip-on' : ''}`}
+          aria-pressed={value === k} onClick={() => onChange(value === k ? '' : k)}>
+          <Icon name={map[k].icon} />
+          <span>{map[k].label}</span>
+          <strong>{counts[k]}</strong>
+        </button>
+      ))}
+    </div>
+  );
 }

@@ -82,8 +82,19 @@ public sealed class IdempotentConsumer : BackgroundService
                 Interlocked.Exchange(ref _lastPollTicks, DateTime.UtcNow.Ticks);
                 if (cr is null || cr.IsPartitionEOF) continue;
                 await ProcessAsync(cr, ct); // throws on shutdown: the offset is not committed, the message comes back
-                consumer.StoreOffset(cr);
-                consumer.Commit();
+                try
+                {
+                    consumer.StoreOffset(cr);
+                    consumer.Commit();
+                }
+                catch (KafkaException ex)
+                {
+                    // After a pause (broker unreachable, group rebalanced) the commit can be refused, e.g. "Unknown
+                    // member". The message may come back, and processing is idempotent, so the consumer goes on
+                    // instead of stopping the whole service.
+                    _log.LogWarning("kafka: offset não confirmado ({Reason}); a mensagem pode voltar e será ignorada como repetida",
+                        ex.Error.Reason);
+                }
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

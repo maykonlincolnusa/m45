@@ -2,6 +2,7 @@
 # Full scene (acceptance test 1) through the panel, in a real browser, printing each step with its time.
 #   scripts/demo.sh           runs the scene (Chromium without a window, in a container)
 #   scripts/demo.sh --video   also records the screen, with captions in pt-BR, to demo/cena-completa.webm
+#   scripts/demo.sh --screenshots   also saves screenshots of the screens to docs/imagens (README)
 # Needs the stack up (scripts/up.sh). Inside the container the browser reaches the panel, the API and
 # Keycloak at localhost, exactly as a person on this machine does (tests/e2e/forward.py).
 set -u
@@ -9,7 +10,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/scripts/lib.sh"
 
 video=0
+shots=0
 [ "${1:-}" = "--video" ] && video=1
+[ "${1:-}" = "--screenshots" ] && shots=1
 
 for svc in web bff keycloak; do
   state="$(docker inspect -f '{{.State.Health.Status}}' "${COMPOSE_PROJECT_NAME}-${svc}-1" 2>/dev/null || echo ausente)"
@@ -33,6 +36,10 @@ tz="$(readlink /etc/localtime 2>/dev/null | sed 's|.*/zoneinfo/||')"
 args=(--rm --name "${COMPOSE_PROJECT_NAME}-e2e" --network "${COMPOSE_PROJECT_NAME}_edge" --memory 736m --shm-size 128m
       --read-only --tmpfs /tmp:size=160m --tmpfs /home/pwuser:size=32m --cap-drop ALL --security-opt no-new-privileges
       -e "TZ=$tz" -e DEMO_MANAGER_PASSWORD -e DEMO_QUALITY_PASSWORD -e DEMO_OPERATOR_PASSWORD)
+if [ "$shots" -eq 1 ]; then
+  mkdir -p "$ROOT/docs/imagens"
+  args+=(-e SHOT_DIR=/shots -v "$ROOT/docs/imagens:/shots")
+fi
 if [ "$video" -eq 1 ]; then
   mkdir -p "$ROOT/demo"
   args+=(-e VIDEO_DIR=/out -e "SCENE_PAUSE=${SCENE_PAUSE:-3}" -v "$ROOT/demo:/out")

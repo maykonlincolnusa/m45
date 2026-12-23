@@ -137,3 +137,18 @@ Uma página de outro site tenta agir em nome de quem está logado; um script inj
 - Um cookie copiado antes do logout vale até o token de acesso expirar (no máximo 5 minutos na demonstração), porque a sessão não fica guardada no servidor.
 - Os limites de requisição são contados por processo.
 - No compose local, o cookie não é `Secure`, porque tudo roda em `http://localhost`. Fora daqui, `COOKIE_SECURE=true` é o padrão.
+
+## 9. Modo TV sem login
+
+A TV da parede não tem login ([0020](decisoes/0020-modo-tv.md)). Alguém pode tentar usar essa rota aberta para ver o que não devia, para mudar alguma coisa ou para derrubar os serviços com muitas leituras.
+
+| Defesa | Situação |
+| --- | --- |
+| O resumo só tem zonas, temperaturas, status e contadores. Cada campo é montado de novo no BFF e conferido contra os valores reais de lotes, pedidos, posições, depositantes e sensores | Já existe (`test_the_snapshot_carries_only_zones_temperatures_statuses_and_counters`) |
+| Nenhum parâmetro aceito; outros métodos e caminhos estranhos não respondem 200 nem revelam detalhe | Já existe (`test_the_snapshot_refuses_parameters_other_methods_and_odd_paths`) |
+| Sem cookie, sem cache, CORS só para o painel | Já existe (`test_the_snapshot_sets_no_cookie_is_not_cached_and_cors_only_for_the_panel`) |
+| Uma leitura dos serviços a cada 3 s para todas as telas, e no máximo 120 requisições por minuto por endereço | Já existe (teste de unidade do BFF e `test_the_snapshot_has_a_request_limit`) |
+| O perfil `viewer` é só da conta de serviço do BFF, que o BFF recusa usar se ela vier com perfil do painel | Já existe (`test_the_viewer_profile_belongs_only_to_the_bff_service_account`) |
+| Com `viewer`, cada serviço permite três leituras e responde 403 a todo o resto, inclusive ações, trilha de auditoria e gRPC | Já existe (`test_the_viewer_token_reads_three_lists_and_nothing_else`) |
+| Um token, mesmo válido, não abre a API do painel, que só aceita o cookie de sessão | Já existe (`test_the_viewer_token_does_not_open_the_panel_api`) |
+| A tela não tem formulário, campo, botão ou link, não cria cookie e só pede o resumo | Já existe (`test_the_tv_mode_page_has_no_control_and_the_same_protections`, `test_02_tv_mode_without_login`) |

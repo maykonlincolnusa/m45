@@ -163,3 +163,29 @@ def test_logout_needs_the_anti_forgery_token_and_clears_the_session():
         assert panel.get("/auth/me").status_code == 401
     finally:
         panel.close()
+
+
+def test_tv_mode_shows_what_the_services_have_without_login():
+    """TV mode (docs/decisoes/0020-modo-tv.md): without any cookie, the snapshot shows the same zones, open
+    quarantines and blocked orders that the services have (within its 3 s cache)."""
+    from helpers import INVENTORY, ORDERS
+
+    h = auth()
+
+    def matches():
+        snap = httpx.get("http://bff:4000/tv/snapshot", timeout=10).json()
+        real = zones()
+        holds = httpx.get(f"{INVENTORY}/holds", params={"status": "OPEN"}, headers=h, timeout=10).json()["holds"]
+        blocked = httpx.get(f"{ORDERS}/orders", params={"status": "BLOCKED"}, headers=h, timeout=10).json()["orders"]
+        same = (
+            {z["code"] for z in snap["zones"]} == set(real)
+            and all(z["status"] == real[z["code"]]["status"] for z in snap["zones"])
+            and snap["totals"]["quarantinedLots"] == min(len(holds), snap["listCap"])
+            and snap["totals"]["blockedOrders"] == min(len(blocked), snap["listCap"])
+            and all(z["quarantinedLots"] == sum(1 for x in holds if x["zoneCode"] == z["code"]) for z in snap["zones"])
+        )
+        return same and snap
+
+    snap = wait_until("modo TV igual aos serviços", matches, 30, every=1)
+    assert snap["totals"]["sensorsWithoutSignal"] == sum(z["sensors"]["noSignal"] for z in snap["zones"])
+    assert snap["totals"]["openExcursions"] == sum(1 for z in snap["zones"] if z["excursion"])

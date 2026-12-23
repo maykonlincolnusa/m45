@@ -46,7 +46,7 @@ def test_pages_come_from_the_production_build_with_a_new_nonce_per_request():
     assert "Ambiente de demonstração com dados simulados" in a.text
 
 
-@pytest.mark.parametrize("path", ["/torre", "/quarentena", "/auditoria", "/rota-que-nao-existe", "/health/live"])
+@pytest.mark.parametrize("path", ["/torre", "/quarentena", "/auditoria", "/tv", "/rota-que-nao-existe", "/health/live"])
 def test_security_headers_on_every_answer_and_nothing_about_the_software(path):
     r = httpx.get(WEB + path, timeout=15)
     assert r.headers.get("x-frame-options") == "DENY"
@@ -73,3 +73,18 @@ def test_no_source_maps_are_published():
 def test_health_says_only_up():
     r = httpx.get(f"{WEB}/health/live", timeout=15)
     assert r.status_code == 200 and r.json() == {"status": "UP"}
+
+
+def test_the_tv_mode_page_has_no_control_and_the_same_protections():
+    """/tv is read-only and opens without login: the page carries no form, field or button, keeps the CSP with
+    a nonce and the demonstration banner, and reads only the TV snapshot (docs/decisoes/0020-modo-tv.md)."""
+    r = httpx.get(f"{WEB}/tv", timeout=15)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    nonce = nonce_of(csp_of(r))
+    for tag in ("<form", "<input", "<textarea", "<select", "<button"):
+        assert tag not in r.text, f"controle {tag} na página do modo TV"
+    assert "Ambiente de demonstração com dados simulados" in r.text
+    assert "Modo TV" in r.text
+    for script in re.findall(r"<script\b[^>]*>", r.text):
+        assert f'nonce="{nonce}"' in script, script[:120]
+    assert not any(m in r.text for m in DEV_MARKERS)

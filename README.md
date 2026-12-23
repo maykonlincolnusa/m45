@@ -3,11 +3,31 @@
 **Torre de controle para operações logísticas: uma plataforma só, para várias frentes operacionais.** Galpão e armazenagem, farma, alimentos, produtos químicos, e-commerce e entrega para marketplaces, energia e automação industrial usam o mesmo núcleo: sensores, estoque por lote, pedidos, regras e trilha de auditoria num único fluxo de eventos. Na demonstração atual, quando uma câmara fria sai da faixa, a TORRE coloca em quarentena os lotes afetados antes que eles sejam expedidos. Cada decisão fica numa trilha de auditoria em que a adulteração é detectável.
 
 [![ci](https://github.com/maykonlincolnusa/m45/actions/workflows/ci.yml/badge.svg)](https://github.com/maykonlincolnusa/m45/actions/workflows/ci.yml)
+[![codeql](https://github.com/maykonlincolnusa/m45/actions/workflows/codeql.yml/badge.svg)](https://github.com/maykonlincolnusa/m45/actions/workflows/codeql.yml)
 
 > **Demonstração técnica com dados simulados.** O galpão, os sensores, os produtos e os pedidos são fictícios, e o painel avisa isso. Nenhum nome corresponde a empresa, marca ou pessoa real. O projeto não está em uso por nenhuma empresa e não tem certificação regulatória. As faixas e os tempos das zonas são parâmetros de demonstração, não limites regulatórios.
 
+## Em 1 minuto
+
+A câmara fria esquenta. A TORRE abre a excursão depois do tempo configurado fora da faixa, coloca em quarentena os lotes da câmara e bloqueia os pedidos que usam esses lotes, sem passo manual. A qualidade decide lote a lote, com justificativa. Cada passo fica numa trilha de auditoria encadeada por SHA-256, em que a adulteração é detectada no registro exato.
+
+O roteiro dessa cena roda sozinho num navegador de verdade: `scripts/demo.sh` imprime cada passo com o horário.
+
+### Rodar em 3 comandos
+
+Só precisa de Docker e Git; todo o resto roda em contêiner.
+
+```bash
+git clone https://github.com/maykonlincolnusa/m45.git torre && cd torre
+scripts/up.sh      # gera segredos aleatórios, constrói as imagens e sobe a pilha
+scripts/demo.sh    # a cena completa num navegador, passo a passo, com horário
+```
+
+Depois: o painel fica em <http://localhost:3000> (os usuários de demonstração e as senhas ficam no `.env` gerado) e o modo TV em <http://localhost:3000/tv>.
+
 ## Sumário
 
+- [Em 1 minuto](#em-1-minuto)
 - [O problema](#o-problema)
 - [Uma plataforma, várias frentes operacionais](#uma-plataforma-várias-frentes-operacionais)
 - [A cena demonstrada](#a-cena-demonstrada)
@@ -80,9 +100,14 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 - a qualidade libera ou reprova cada lote, com justificativa e o próprio token;
 - os pedidos reservam por FEFO, são bloqueados pela quarentena e saem com baixa no estoque por gRPC;
 - a trilha de auditoria grava cada evento de todos os serviços uma única vez, encadeado por SHA-256, e `GET /verify` aponta o registro exato de uma adulteração;
-- os eventos são publicados no barramento com contrato validado.
-
-- o painel em <http://localhost:3000> mostra tudo isso ao vivo, com login, perfis conferidos no servidor e cada ação registrada na trilha;
+- os eventos são publicados no barramento com contrato validado;
+- o painel em <http://localhost:3000> mostra tudo isso ao vivo, com login, perfis conferidos no servidor e cada ação registrada na trilha. Ele tem:
+  - menu lateral com contadores de quarentena e pedidos retidos;
+  - o fluxo do incidente passo a passo (temperatura, excursão, quarentena, pedidos, qualidade e auditoria), lido do estado atual dos serviços;
+  - em cada câmara, um medidor da temperatura contra a faixa e a curva dos últimos 30 minutos com as leituras gravadas;
+  - avisos instantâneos quando uma excursão abre, o estoque é bloqueado, um pedido é retido ou a qualidade decide;
+  - resumo por situação em Lotes e Pedidos;
+- o modo TV em <http://localhost:3000/tv> é a tela da parede: câmaras, temperaturas e contadores, só leitura e sem login;
 - o `scripts/demo.sh` faz a cena completa pelas telas do painel, num Chromium de verdade: login do gestor, falha de refrigeração, quarentena, pedidos bloqueados, decisão da qualidade, linha do tempo e verificação da cadeia.
 
 ## Arquitetura
@@ -113,7 +138,7 @@ flowchart LR
 | `orders` | C# / .NET 10 | Pedidos, reserva FEFO, separação, bloqueio por quarentena, reatendimento, saída por gRPC | No ar |
 | `audit` | Go 1.27 | Trilha encadeada por SHA-256 (JSON canônico, RFC 8785), linha do tempo por excursão e `GET /verify` | No ar |
 | `bff` | TypeScript / Fastify | API do painel: login OIDC com PKCE, perfis conferidos no servidor, toda ação na trilha, eventos ao vivo por SSE | No ar |
-| `web` | Next.js 16 (build de produção) | Painel com 7 telas: Torre, Zona, Lotes, Quarentena, Pedidos, Linha do tempo e Auditoria | No ar |
+| `web` | Next.js 16 (build de produção) | Painel com 7 telas: Torre, Zona, Lotes, Quarentena, Pedidos, Linha do tempo e Auditoria; modo TV (`/tv`) | No ar |
 
 **Infraestrutura:**
 - PostgreSQL 18 com TimescaleDB 2.24.0 (`-oss`). Há um banco e dois papéis por serviço, e o TimescaleDB só no banco da telemetria.
@@ -155,7 +180,7 @@ git clone https://github.com/maykonlincolnusa/m45.git torre
 cd torre
 scripts/check-env.sh   # confere Docker, memória da VM, disco e portas livres
 scripts/up.sh          # gera o .env com segredos aleatórios, constrói uma imagem por vez e sobe
-scripts/test.sh        # todos os testes, dentro de contêineres
+scripts/test.sh        # todos os testes, em contêineres, a partir de dados limpos (--keep-data mantém os dados)
 ```
 
 ### Provocar uma excursão
@@ -180,6 +205,7 @@ Outras falhas do simulador:
 ### Acesso e parada
 
 - Painel em <http://localhost:3000>. O botão "Entrar" leva ao login do Keycloak.
+- Modo TV em <http://localhost:3000/tv>: só leitura, sem login, sem nenhum botão. Atualiza a cada 5 s ([decisão 0020](docs/decisoes/0020-modo-tv.md)).
 - Keycloak em <http://localhost:8180>.
   - Usuários de demonstração: `operador.demo`, `qualidade.demo` e `gestor.demo`.
   - As senhas são geradas no `.env`, nas variáveis `DEMO_*_PASSWORD`.
@@ -189,7 +215,7 @@ Outras falhas do simulador:
 
 ## Testes
 
-Tudo roda em contêiner, com o mesmo comando local e no CI:
+Tudo roda em contêiner, com o mesmo comando local e no CI. O `scripts/test.sh` começa de dados limpos: apaga só os volumes da TORRE e sobe de novo com o seed, para que toda execução parta do mesmo estado. As imagens ficam. Use `--keep-data` para rodar sobre os dados atuais.
 
 | Grupo | O que cobre |
 | --- | --- |
@@ -341,8 +367,9 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
 │   ├── bff/              API do painel (TypeScript, Fastify)
 │   ├── web/              painel (Next.js)
 │   └── simulator/        sensores e falhas
-├── tests/                executor pytest: estáticos, infraestrutura, aceite
-├── scripts/              check-env, up, down, test, reset, sim (bash 3.2)
+├── ml/                   modelo de alerta antecipado (Keras), relatório e registros do TensorBoard
+├── tests/                executor pytest: estáticos, infraestrutura, aceite, segurança, navegador
+├── scripts/              check-env, up, down, test, reset, sim, demo, train, tensorboard (bash 3.2)
 └── docs/                 plano, progresso, ameaças e decisões
 ```
 
@@ -370,7 +397,9 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
   - [0016](docs/decisoes/0016-processamento-de-dados-e-robustez.md) processamento de dados e robustez sob volume;
   - [0017](docs/decisoes/0017-trilha-de-auditoria.md) trilha de auditoria encadeada;
   - [0018](docs/decisoes/0018-api-do-painel.md) API do painel: sessão, perfis e eventos ao vivo;
-  - [0019](docs/decisoes/0019-painel.md) painel em Next.js.
+  - [0019](docs/decisoes/0019-painel.md) painel em Next.js;
+  - [0020](docs/decisoes/0020-modo-tv.md) modo TV: painel de parede, só leitura, sem login;
+  - [0021](docs/decisoes/0021-modelo-de-alerta-antecipado.md) modelo de alerta antecipado de excursão (Keras e TensorBoard).
 
 ## Roteiro
 
@@ -387,4 +416,4 @@ O segmento alimentício usa o núcleo e a cadeia fria da Fase 1, com perfis de z
 
 ## Licença
 
-Ainda não definida.
+Todos os direitos reservados ([LICENSE](LICENSE)). O código está publicado para consulta e avaliação; qualquer uso depende de autorização por escrito do titular.

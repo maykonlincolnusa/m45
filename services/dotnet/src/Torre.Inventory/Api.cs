@@ -70,7 +70,7 @@ public static class Api
                  ORDER BY h.applied_at DESC, h.position_code LIMIT 500
                 """, new { Status = status, Zone = zone, Excursion = excursionId }, cancellationToken: ct));
             return Results.Json(new { holds = rows.Select(HoldView) });
-        });
+        }).RequireAuthorization("people-or-tv");
 
         app.MapGet("/holds/{id:guid}", async (Guid id, CancellationToken ct) =>
         {

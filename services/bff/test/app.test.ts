@@ -34,6 +34,7 @@ async function setup(roles: Role[]) {
     refresh: async () => tokens,
     logoutUrl: () => 'http://idp.test/logout',
     revoke: async () => undefined,
+    serviceToken: async () => 'svc-viewer',
   };
   const upstream: Upstream = {
     request: async (_base, path, init): Promise<UpstreamResult> => {
@@ -200,4 +201,116 @@ test('limites de requisição: login 20/min, ações 60/min, leitura 600/min', a
   const codes = [];
   for (let i = 0; i < 25; i++) codes.push((await app.inject({ method: 'GET', url: '/auth/login' })).statusCode);
   assert.ok(codes.includes(429), codes.join(','));
+});
+
+// ------------------------------------------------------------------ TV mode
+
+const SENSOR_UUID = '9b2f7c1e-4d3a-4b5c-8e6f-7a8b9c0d1e2f';
+const SERVICE_ANSWERS: Record<string, unknown> = {
+  '/zones': {
+    at: '2026-12-23T12:00:00Z',
+    zones: [
+      {
+        code: 'CF-01', name: 'Câmara fria 01', status: 'EXCURSION',
+        profile: { name: 'farma-2-8', minC: 2, maxC: 8, maxOutOfRangeSeconds: 30, noSignalAfterSeconds: 60 },
+        sensors: [
+          { sensorId: 'cf01-s1', status: 'OK', celsius: 9.4, sensorTime: '2026-12-23T12:00:00Z', calibrationExpired: false },
+          { sensorId: 'cf01-s2', status: 'OK', celsius: 9.8, sensorTime: '2026-12-23T12:00:00Z', calibrationExpired: false },
+        ],
+        openExcursion: { excursionId: EXCURSION, zoneCode: 'CF-01', firstOutOfRangeAt: '2026-12-23T11:58:00Z', peakC: 10.2, sensorIds: ['cf01-s1', SENSOR_UUID] },
+        divergence: { active: false, deltaC: 0.4, limitC: 1.5 },
+      },
+      {
+        code: 'SECA', name: 'Área seca', status: 'NO_SIGNAL', profile: { minC: 15, maxC: 30 },
+        sensors: [{ sensorId: 'seca-s1', status: 'NO_SIGNAL', celsius: null }, { sensorId: 'seca-s2', status: 'NO_SIGNAL', celsius: null }],
+        openExcursion: null, divergence: { active: false, deltaC: null, limitC: 2 },
+      },
+      { code: "<script>alert('x')</script>", name: 'zona inválida', status: 'NORMAL', sensors: [] },
+    ],
+  },
+  '/holds?status=OPEN': {
+    holds: [1, 2, 3].map((i) => ({
+      holdId: `3e8b5c3a-0e4f-4071-9c32-33333333330${i}`, excursionId: EXCURSION, zoneCode: 'CF-01', lotNumber: `LOTE-SIGILO-${i}`,
+      ownerName: 'Depositante Sigiloso', positionCode: 'CF01-A-01', quantity: 10, status: 'OPEN', decision: null,
+    })),
+  },
+  '/orders?status=BLOCKED': {
+    orders: [{ orderId: 'aa8b5c3a-0e4f-4071-9c32-333333333301', orderNumber: 'PED-SIGILO-1', status: 'BLOCKED', city: 'Cidade Sigilosa', lines: [] }],
+  },
+};
+
+async function setupTv(answer: (path: string) => UpstreamResult = (path) => ({ status: 200, body: SERVICE_ANSWERS[path] })) {
+  const tvCfg = { ...cfg, tvMode: true };
+  const calls: { path: string; token?: string | undefined }[] = [];
+  let serviceTokens = 0;
+  const oidc: Oidc = {
+    ready: () => true,
+    authorizationUrl: async () => 'http://idp.test/auth',
+    callback: async () => { throw new Error('não usado'); },
+    refresh: async () => { throw new Error('não usado'); },
+    logoutUrl: () => undefined,
+    revoke: async () => undefined,
+    serviceToken: async () => { serviceTokens++; return 'svc-viewer'; },
+  };
+  const upstream: Upstream = {
+    request: async (_base, path, init) => {
+      calls.push({ path, token: init.token });
+      return answer(path);
+    },
+  };
+  const audit: AuditPublisher = { publish: async () => undefined, healthy: () => true, close: async () => undefined };
+  const live: LiveSource = { start: async () => undefined, healthy: () => true, close: async () => undefined };
+  const app = await buildApp({ cfg: tvCfg, oidc, upstream, audit, live, hub: new LiveHub() });
+  return { app, calls, serviceTokens: () => serviceTokens };
+}
+
+test('modo TV desligado (padrão): /tv/snapshot não existe', async () => {
+  const { app } = await setup(['manager']);
+  const r = await app.inject({ method: 'GET', url: '/tv/snapshot' });
+  assert.equal(r.statusCode, 404);
+});
+
+test('modo TV: sem login, só zonas, temperaturas, status e contadores; nada de pessoa, lote, pedido ou id', async () => {
+  const { app, calls } = await setupTv();
+  const r = await app.inject({ method: 'GET', url: '/tv/snapshot', headers: { origin: WEB } });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.headers['set-cookie'], undefined);
+  assert.equal(r.headers['cache-control'], 'no-store');
+  assert.equal(r.headers['access-control-allow-origin'], WEB);
+  const snap = r.json();
+  assert.deepEqual(Object.keys(snap).sort(), ['at', 'listCap', 'totals', 'zones']);
+  assert.deepEqual(snap.totals, { openExcursions: 1, quarantinedLots: 3, blockedOrders: 1, sensorsWithoutSignal: 2 });
+  assert.equal(snap.zones.length, 2, 'zona com código inválido fica de fora');
+  const [cf01, seca] = snap.zones;
+  assert.deepEqual(Object.keys(cf01).sort(), ['code', 'excursion', 'maxC', 'minC', 'name', 'quarantinedLots', 'sensors', 'status', 'temperatureC']);
+  assert.deepEqual(cf01, {
+    code: 'CF-01', name: 'Câmara fria 01', status: 'EXCURSION', temperatureC: 9.6, minC: 2, maxC: 8,
+    excursion: { since: '2026-12-23T11:58:00.000Z', peakC: 10.2 }, sensors: { ok: 2, noSignal: 0 }, quarantinedLots: 3,
+  });
+  assert.equal(seca.temperatureC, null, 'sem sinal não há temperatura');
+  assert.deepEqual(seca.sensors, { ok: 0, noSignal: 2 });
+  for (const secret of [EXCURSION, SENSOR_UUID, 'cf01-s1', 'LOTE-SIGILO', 'Depositante', 'PED-SIGILO', 'Cidade Sigilosa', 'CF01-A-01', 'script', 'farma-2-8']) {
+    assert.ok(!r.body.includes(secret), `vazou ${secret}`);
+  }
+  assert.deepEqual(calls.map((c) => c.path).sort(), ['/holds?status=OPEN', '/orders?status=BLOCKED', '/zones']);
+  assert.ok(calls.every((c) => c.token === 'svc-viewer'), 'só o token da conta de serviço');
+});
+
+test('modo TV: parâmetro recusado, cache de 3 s para todas as telas, limite de 120/min', async () => {
+  const { app, calls, serviceTokens } = await setupTv();
+  assert.equal((await app.inject({ method: 'GET', url: '/tv/snapshot?zone=CF-01' })).statusCode, 400);
+  assert.equal((await app.inject({ method: 'GET', url: '/tv/snapshot?a' })).statusCode, 400);
+  const codes: number[] = [];
+  for (let i = 0; i < 125; i++) codes.push((await app.inject({ method: 'GET', url: '/tv/snapshot' })).statusCode);
+  assert.equal(codes.filter((c) => c === 200).length, 118, codes.join(','));
+  assert.ok(codes.slice(118).every((c) => c === 429), codes.join(','));
+  assert.equal(calls.length, 3, 'uma leitura por serviço dentro de 3 s, para quantas telas houver');
+  assert.equal(serviceTokens(), 1);
+});
+
+test('modo TV: falha de um serviço vira 503 sem detalhe interno', async () => {
+  const { app } = await setupTv((path) => (path === '/zones' ? { status: 502, body: { error: 'serviço indisponível' } } : { status: 200, body: SERVICE_ANSWERS[path] }));
+  const r = await app.inject({ method: 'GET', url: '/tv/snapshot' });
+  assert.equal(r.statusCode, 503);
+  assert.deepEqual(r.json(), { error: 'dados indisponíveis no momento' });
 });

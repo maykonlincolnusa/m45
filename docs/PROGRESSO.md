@@ -14,6 +14,46 @@
 
 Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-seguranca.md)): ativa desde 2026-12-23, entre as Etapas 4 e 5, e cresce a cada etapa.
 
+## Modo TV, painel com mais recursos e correções de robustez (2026-12-23)
+
+### Feito
+
+- **Modo TV** ([0020](decisoes/0020-modo-tv.md)): a tela `/tv`, só leitura e sem login, mais a rota `GET /tv/snapshot` no BFF, lida com uma conta de serviço de perfil `viewer`. Os serviços passaram a exigir um perfil do painel em toda leitura.
+- **Painel:**
+  - menu lateral com contadores de quarentena e pedidos retidos, relógio e avatar;
+  - na tela Torre, o fluxo do incidente em 6 passos, lido do estado atual dos serviços;
+  - em cada câmara, um medidor da temperatura contra a faixa e a curva dos últimos 30 minutos com as leituras gravadas;
+  - avisos instantâneos dos eventos do incidente, que nunca capturam clique;
+  - resumo por situação em Lotes e Pedidos.
+- **Suíte:** `scripts/test.sh` começa de dados limpos. Apaga só os volumes da TORRE e sobe com o seed; `--keep-data` pula esse passo.
+- **Modelo de alerta antecipado** ([0021](decisoes/0021-modelo-de-alerta-antecipado.md)): gerador de dados a partir da física do simulador, rede Keras, relatório e registros do TensorBoard, com `scripts/train.sh` e `scripts/tensorboard.sh`. Dependências travadas em `ml/requirements.txt`, resolvidas em contêiner arm64.
+- `LICENSE`: todos os direitos reservados.
+
+### Problemas encontrados e corrigidos
+
+- Os testes de aceite dependiam do estado deixado por rodadas anteriores: a cena do navegador reprova um lote, e a lista de pedidos tem limite de 500. Corrigido com a suíte começando de dados limpos.
+- Relógio do modo TV renderizado no servidor e no navegador com horários diferentes (erro 418 do React, pego pelo teste no Chromium). Agora o relógio só aparece depois de montado.
+- Com a máquina do Docker pausada por alguns minutos, o consumidor Kafka do estoque recebia "Unknown member" ao confirmar o offset e derrubava o serviço inteiro. Agora registra o aviso e segue: a mensagem pode voltar e é ignorada como repetida.
+- O cache de token dos testes usava relógio monotônico, que para enquanto a máquina dorme. Agora usa o relógio de parede, o mesmo do `exp` do token.
+
+### Testes: saída real
+
+- `scripts/test.sh` às 15:46, com o modo TV e antes do painel novo:
+  - segurança: `58 passed` (inclui os 7 testes do modo TV);
+  - painel: `10 passed`;
+  - cena completa no navegador: passou;
+  - aceite: 4 falhas, todas de estado acumulado de rodadas anteriores (corrigido acima);
+  - teste do modo TV no navegador: reprovou pelo erro 418 (corrigido acima).
+- `scripts/test.sh` às 16:34, com dados limpos e as correções:
+  - estáticos `34 passed`, infraestrutura `17 passed`, aceite `40 passed`.
+  - Depois disso, o Docker Desktop fechou no meio dos testes de segurança. O Mac estava sem memória: 8 GB, com 3 GB de swap em uso. O resto da suíte não chegou a rodar.
+
+### Pendente
+
+- Rodar a suíte inteira de novo com o painel novo, inclusive a cena no navegador.
+- Treinar o modelo (`scripts/down.sh`, depois `scripts/train.sh` e `scripts/up.sh`) e publicar o relatório medido.
+- Capturar as imagens das telas (`scripts/demo.sh --screenshots`).
+
 ## Etapa 6: painel e cena completa
 
 ### Feito

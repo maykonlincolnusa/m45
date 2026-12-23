@@ -69,10 +69,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         ClockSkew = TimeSpan.FromSeconds(30),
     };
 });
-// Every route needs a user token issued to the panel (defense in depth: the backend network is not the
-// only barrier). Health checks are the only anonymous routes. gRPC accepts only the orders service token.
+// Every route needs a user token issued to the panel, with one of its profiles (defense in depth: the
+// backend network is not the only barrier). Health checks are the only anonymous routes. gRPC accepts only
+// the orders service token. The TV mode's service account (profile viewer) reads the open holds list and
+// nothing else (docs/decisoes/0020-modo-tv.md).
+string[] people = ["operator", "quality", "manager"];
 builder.Services.AddAuthorizationBuilder()
-    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireClaim("aud", oidcAudience).Build())
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireClaim("aud", oidcAudience).RequireRole(people).Build())
+    .AddPolicy("people-or-tv", p => p.RequireAuthenticatedUser().RequireClaim("aud", oidcAudience).RequireRole([.. people, "viewer"]))
     .AddPolicy("quality", p => p.RequireAuthenticatedUser().RequireClaim("aud", oidcAudience).RequireRole("quality"))
     .AddPolicy("stock-client", p => p.RequireAuthenticatedUser().RequireClaim("aud", stockAudience).RequireClaim("azp", stockClient));
 

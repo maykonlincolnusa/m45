@@ -9,6 +9,7 @@ import rateLimit from '@fastify/rate-limit';
 import { bindSession, sessionOf, type Deps } from './context.ts';
 import { HEARTBEAT_MS, type Subscriber } from './live.ts';
 import { registerApi } from './routes.ts';
+import { registerTv } from './tv.ts';
 import {
   isLoginState,
   isSession,
@@ -334,6 +335,9 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   // ------------------------------------------------------------------ API and health
 
   registerApi(app, deps);
+  if (cfg.tvMode) {
+    registerTv(app, deps);
+  }
 
   // Probed every few seconds by the container runtime: only problems go to the log.
   const quiet = { logLevel: 'warn' as const };

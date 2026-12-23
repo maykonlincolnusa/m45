@@ -83,9 +83,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         ClockSkew = TimeSpan.FromSeconds(30),
     };
 });
-// Every route needs a user token issued to the panel; health checks are the only anonymous routes.
+// Every route needs a user token issued to the panel, with one of its profiles; health checks are the only
+// anonymous routes. The TV mode's service account (profile viewer) reads the orders list and nothing else
+// (docs/decisoes/0020-modo-tv.md).
+string[] people = ["operator", "quality", "manager"];
 builder.Services.AddAuthorizationBuilder()
-    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireClaim("aud", oidcAudience).Build())
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireClaim("aud", oidcAudience).RequireRole(people).Build())
+    .AddPolicy("people-or-tv", p => p.RequireAuthenticatedUser().RequireClaim("aud", oidcAudience).RequireRole([.. people, "viewer"]))
     .AddPolicy("operations", p => p.RequireAuthenticatedUser().RequireClaim("aud", oidcAudience).RequireRole("operator", "manager"));
 
 builder.Services.AddSingleton(sp => new OutboxPublisher(db, kafka, "torre-orders-outbox", 0x746F7272_6F726472,

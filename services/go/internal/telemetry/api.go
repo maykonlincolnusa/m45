@@ -14,7 +14,9 @@ import (
 	"torre.example/services/internal/platform"
 )
 
-// API is internal (backend network only); the BFF is the only client and does authentication.
+// API is internal (backend network only). Every route needs a token (platform.RequireAuth) and one of the
+// panel's profiles. The TV mode's service account (profile viewer) reads the zones and nothing else
+// (docs/decisoes/0020-modo-tv.md).
 type API struct {
 	Pool   *pgxpool.Pool
 	Reg    *Registry
@@ -27,11 +29,13 @@ const profileNotice = "Parâmetros de demonstração, não limites regulatórios
 var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 func (a *API) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /zones", a.zones)
-	mux.HandleFunc("GET /zones/{code}/readings", a.readings)
-	mux.HandleFunc("GET /excursions", a.excursions)
-	mux.HandleFunc("GET /excursions/{id}", a.excursion)
-	mux.HandleFunc("GET /stats", a.stats)
+	people := []string{"operator", "quality", "manager"}
+	peopleOrTV := []string{"operator", "quality", "manager", "viewer"}
+	mux.HandleFunc("GET /zones", platform.RequireRole(a.zones, peopleOrTV...))
+	mux.HandleFunc("GET /zones/{code}/readings", platform.RequireRole(a.readings, people...))
+	mux.HandleFunc("GET /excursions", platform.RequireRole(a.excursions, people...))
+	mux.HandleFunc("GET /excursions/{id}", platform.RequireRole(a.excursion, people...))
+	mux.HandleFunc("GET /stats", platform.RequireRole(a.stats, people...))
 }
 
 type profileView struct {

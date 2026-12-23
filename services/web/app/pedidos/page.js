@@ -5,7 +5,7 @@ import { Suspense, useState } from 'react';
 import { qs } from '@/lib/api';
 import { BLOCK_REASON, ORDER_ACTION, ORDER_STATUS, fmtDateTime } from '@/lib/labels';
 import { useData, useTorre } from '../providers';
-import { Badge, Loading, Notice, Panel } from '../ui';
+import { Badge, Loading, Notice, Panel, StatusChips } from '../ui';
 
 function Orders() {
   const params = useSearchParams();
@@ -41,6 +41,7 @@ function Orders() {
           </select>
         </label>
       </div>
+      <StatusChips items={list.map((o) => o.status)} map={ORDER_STATUS} value={status} onChange={setStatus} />
       {!operate ? <p className="muted small">As ações de pedido são do perfil operação ou gestão (conferido no servidor).</p> : null}
       {result ? <Notice tone={result.tone} icon={result.tone === 'ok' ? 'check' : 'alert'}>{result.text}</Notice> : null}
       <Panel>

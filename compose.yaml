@@ -446,6 +446,9 @@ services:
       OIDC_ALLOW_HTTP: "true"
       SESSION_SECRET: ${BFF_SESSION_SECRET:?}
       COOKIE_SECURE: "false"
+      # TV mode (/tv, read-only, without login): on in this local demonstration, off unless set
+      # (docs/decisoes/0020-modo-tv.md).
+      TV_MODE: "true"
       TELEMETRY_URL: http://telemetry:8080
       INVENTORY_URL: http://inventory:8080
       ORDERS_URL: http://orders:8080

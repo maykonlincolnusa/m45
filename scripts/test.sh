@@ -2,12 +2,22 @@
 # Runs every automated check that exists so far, all inside containers.
 #   scripts/test.sh            static checks + tests against the running stack
 #   scripts/test.sh --static   only checks that need no running stack (what CI runs first)
+#   scripts/test.sh --keep-data  run against the current data instead of starting from clean data
+# By default the tests against the stack start from clean data: TORRE's own volumes are deleted and the
+# stack comes back with the seed, so every run starts from the same state (as in CI). Images are kept.
 set -u
 . "$(dirname "$0")/lib.sh"
 require_docker
 
 static_only=0
-[ "${1:-}" = "--static" ] && static_only=1
+keep_data=0
+for a in "$@"; do
+  case "$a" in
+    --static) static_only=1 ;;
+    --keep-data) keep_data=1 ;;
+    *) die "opção desconhecida: $a (use --static ou --keep-data)" ;;
+  esac
+done
 
 failures=0
 step() { log "== $*"; }
@@ -31,6 +41,12 @@ compose --profile test build --quiet tests; ok_or_fail $? "build tests"
 
 step "contratos e seed (pytest -m static)"
 compose --profile test run --rm --no-deps tests -m static; ok_or_fail $? "pytest static"
+
+if [ "$static_only" -eq 0 ] && [ "$keep_data" -eq 0 ]; then
+  step "dados limpos: apaga só os volumes da TORRE e sobe de novo com o seed (--keep-data para pular)"
+  compose --profile '*' down --volumes --remove-orphans && "$ROOT/scripts/up.sh"
+  ok_or_fail $? "pilha no ar com dados limpos"
+fi
 
 if [ "$static_only" -eq 0 ]; then
   if [ -z "$(compose ps -q postgres 2>/dev/null)" ]; then

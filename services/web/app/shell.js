@@ -2,18 +2,63 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Suspense } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { ROLE_LABEL, fmtTime } from '@/lib/labels';
-import { useTorre } from './providers';
+import { useData, useTorre } from './providers';
+import { Toasts } from './toasts';
 import { Icon, Notice } from './ui';
 
 const NAV = [
-  { href: '/torre', label: 'Torre' },
-  { href: '/lotes', label: 'Lotes' },
-  { href: '/quarentena', label: 'Quarentena' },
-  { href: '/pedidos', label: 'Pedidos' },
-  { href: '/auditoria', label: 'Auditoria' },
+  { href: '/torre', label: 'Torre', icon: 'tower', hint: 'Câmaras, alertas e eventos' },
+  { href: '/lotes', label: 'Lotes', icon: 'box', hint: 'Saldos por lote e posição' },
+  { href: '/quarentena', label: 'Quarentena', icon: 'lock', hint: 'Decisões da qualidade', count: 'holds' },
+  { href: '/pedidos', label: 'Pedidos', icon: 'truck', hint: 'Separação e expedição', count: 'blocked' },
+  { href: '/auditoria', label: 'Auditoria', icon: 'shield', hint: 'Trilha encadeada' },
 ];
+
+function Clock() {
+  const [now, setNow] = useState(null);
+  useEffect(() => {
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (!now) return null;
+  return (
+    <span className="clock mono" title="Horário desta máquina">
+      {now.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} ·{' '}
+      {now.toLocaleTimeString('pt-BR')}
+    </span>
+  );
+}
+
+function Sidebar({ path }) {
+  const holds = useData('/api/holds?status=OPEN', { on: ['torre.inventory.'] });
+  const orders = useData('/api/orders?status=BLOCKED', { on: ['torre.orders.', 'torre.inventory.'] });
+  const counts = { holds: holds.data?.holds?.length ?? 0, blocked: orders.data?.orders?.length ?? 0 };
+  return (
+    <aside className="side">
+      <nav aria-label="Telas">
+        {NAV.map((n) => {
+          const count = n.count ? counts[n.count] : 0;
+          return (
+            <Link key={n.href} href={n.href} className={path.startsWith(n.href) ? 'active' : undefined} title={n.hint}>
+              <Icon name={n.icon} />
+              <span className="side-label">{n.label}</span>
+              {count ? <span className="side-count">{count}</span> : null}
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="side-foot">
+        <a href="/tv" target="_blank" rel="noopener" className="side-tv">
+          <Icon name="tv" /> <span className="side-label">Modo TV (sem login)</span>
+        </a>
+        <p className="muted small side-label">Galpão e sensores simulados. Serviços, eventos e trilha são reais.</p>
+      </div>
+    </aside>
+  );
+}
 
 const LOGIN_PROBLEM = {
   expirado: 'O login demorou demais ou foi aberto em outra aba. Tente de novo.',
@@ -77,50 +122,64 @@ function LoginCard() {
 export function Shell({ children }) {
   const { me, logout } = useTorre();
   const path = usePathname();
+  const banner = (
+    <div className="demo-banner" role="note">
+      <Icon name="info" /> Ambiente de demonstração com dados simulados
+    </div>
+  );
+  if (path.startsWith('/tv')) {
+    // TV mode: the banner and the read-only screen, with no menu, login or action.
+    return (
+      <>
+        {banner}
+        <main className="tv-main">{children}</main>
+      </>
+    );
+  }
   return (
     <>
-      <div className="demo-banner" role="note">
-        <Icon name="info" /> Ambiente de demonstração com dados simulados
-      </div>
+      {banner}
       <header className="top">
         <Link href="/torre" className="brand">
-          TORRE
+          <Icon name="tower" /> TORRE
+          <span className="brand-sub">torre de controle logística</span>
         </Link>
         {me ? (
-          <>
-            <nav aria-label="Telas">
-              {NAV.map((n) => (
-                <Link key={n.href} href={n.href} className={path.startsWith(n.href) ? 'active' : undefined}>
-                  {n.label}
-                </Link>
-              ))}
-            </nav>
-            <div className="who">
-              <LiveStatus />
-              <span className="user">
-                {me.user.name} · {me.user.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}
-              </span>
-              <button type="button" className="ghost" onClick={logout}>
-                Sair
-              </button>
-            </div>
-          </>
+          <div className="who">
+            <Clock />
+            <LiveStatus />
+            <span className="avatar" aria-hidden="true">
+              {me.user.name.slice(0, 1).toUpperCase()}
+            </span>
+            <span className="user">
+              {me.user.name} · {me.user.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}
+            </span>
+            <button type="button" className="ghost" onClick={logout}>
+              Sair
+            </button>
+          </div>
         ) : null}
       </header>
-      <main>
-        {me === undefined ? (
-          <p className="muted">Carregando…</p>
-        ) : me === null ? (
-          <Suspense>
-            <LoginCard />
-          </Suspense>
-        ) : (
-          <>
+      {me ? (
+        <div className="app">
+          <Sidebar path={path} />
+          <main>
             <StaleWarning />
             {children}
-          </>
-        )}
-      </main>
+          </main>
+          <Toasts />
+        </div>
+      ) : (
+        <main>
+          {me === undefined ? (
+            <p className="muted">Carregando…</p>
+          ) : (
+            <Suspense>
+              <LoginCard />
+            </Suspense>
+          )}
+        </main>
+      )}
     </>
   );
 }

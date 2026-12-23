@@ -39,6 +39,11 @@ export interface Config {
   kafka: KafkaSettings;
   trustProxy: boolean;
   logLevel: string;
+  /**
+   * TV mode: GET /tv/snapshot without login, read-only, with only zones, temperatures, statuses and counters
+   * (docs/decisoes/0020-modo-tv.md). Off unless TV_MODE=true.
+   */
+  tvMode: boolean;
 }
 
 // Only erasable TypeScript syntax: Node runs these files directly, stripping the types.
@@ -131,6 +136,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     },
     trustProxy: e.bool('TRUST_PROXY', false),
     logLevel: e.optional('LOG_LEVEL', 'info'),
+    tvMode: e.bool('TV_MODE', false),
   };
   if (cfg.sessionSecret && cfg.sessionSecret.length < 32) {
     e.missing.push('SESSION_SECRET (pelo menos 32 caracteres)');

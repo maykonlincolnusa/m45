@@ -5,6 +5,7 @@
 // 15 s heartbeat) for 35 s, the data on screen is marked as possibly stale.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { makeApi } from '@/lib/api';
 
 const DOMAIN_EVENTS = [
@@ -22,6 +23,8 @@ export function useTorre() {
 }
 
 export function Providers({ bff, children }) {
+  // TV mode (/tv): no session and no live stream; the page reads its own snapshot without a cookie.
+  const tv = usePathname()?.startsWith('/tv') ?? false;
   const [me, setMe] = useState(undefined); // undefined: loading; null: not logged in
   const [live, setLive] = useState({ state: 'connecting', lastAt: 0 });
   const [feed, setFeed] = useState([]);
@@ -36,7 +39,13 @@ export function Providers({ bff, children }) {
       .catch(() => setMe(null));
   }, [bff]);
 
-  useEffect(loadMe, [loadMe]);
+  useEffect(() => {
+    if (tv) {
+      setMe(null);
+      return;
+    }
+    loadMe();
+  }, [loadMe, tv]);
 
   useEffect(() => {
     if (!me) return undefined;

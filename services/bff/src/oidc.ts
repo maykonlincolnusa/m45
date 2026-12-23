@@ -29,6 +29,12 @@ export interface Oidc {
   /** Ends the provider session too (single sign-out), then returns to the panel. */
   logoutUrl(): string | undefined;
   revoke(refreshToken: string): Promise<void>;
+  /**
+   * Token of this API's own service account (client credentials), used only by the TV mode. The account
+   * carries a single profile, viewer, which the services accept on three reads and nowhere else
+   * (docs/decisoes/0020-modo-tv.md).
+   */
+  serviceToken(): Promise<string>;
 }
 
 interface Logger {
@@ -42,6 +48,8 @@ export class OidcClient implements Oidc {
   #config: client.Configuration | undefined;
   #jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
   #loading: Promise<client.Configuration> | undefined;
+  #service: { token: string; exp: number } | undefined;
+  #serviceLoading: Promise<string> | undefined;
 
   constructor(cfg: Config, log: Logger) {
     this.#cfg = cfg;
@@ -139,6 +147,38 @@ export class OidcClient implements Oidc {
     if (config.serverMetadata().revocation_endpoint) {
       await client.tokenRevocation(config, refreshToken, { token_type_hint: 'refresh_token' });
     }
+  }
+
+  /** Cached until 30 s before it expires; concurrent callers share one request to the provider. */
+  async serviceToken(): Promise<string> {
+    if (this.#service && this.#service.exp - Math.floor(Date.now() / 1000) > 30) {
+      return this.#service.token;
+    }
+    this.#serviceLoading ??= this.#loadServiceToken().finally(() => {
+      this.#serviceLoading = undefined;
+    });
+    return this.#serviceLoading;
+  }
+
+  async #loadServiceToken(): Promise<string> {
+    const config = await this.#configuration();
+    const response = await client.clientCredentialsGrant(config);
+    if (!this.#jwks || !response.access_token) {
+      throw new Error('o provedor não devolveu o token de serviço');
+    }
+    const { payload } = await jwtVerify(response.access_token, this.#jwks, {
+      issuer: this.#cfg.oidc.issuer,
+      audience: this.#cfg.oidc.audience,
+      algorithms: ['RS256'],
+      requiredClaims: ['sub', 'exp'],
+      clockTolerance: 30,
+    });
+    // A panel profile on this account would let the TV mode act: refuse it instead of using it.
+    if (knownRoles((payload as JWTPayload & { roles?: unknown }).roles).length > 0) {
+      throw new Error('a conta de serviço do BFF não pode ter perfil do painel');
+    }
+    this.#service = { token: response.access_token, exp: payload.exp ?? Math.floor(Date.now() / 1000) + 60 };
+    return response.access_token;
   }
 
   /** The access token is checked here as the internal services check it: RS256, issuer, audience, expiry. */

@@ -44,6 +44,14 @@ def _serve(server: socket.socket, target: tuple[str, int]) -> None:
         threading.Thread(target=_pipe, args=(upstream, client), daemon=True).start()
 
 
+_started = False
+
+
 def start() -> None:
+    """Idempotent: every test of the session shares the same forwarders."""
+    global _started
+    if _started:
+        return
+    _started = True
     for port, target in ROUTES.items():
         threading.Thread(target=_serve, args=(_listen(port), target), daemon=True).start()

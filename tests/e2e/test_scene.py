@@ -24,6 +24,7 @@ PANEL = "http://localhost:3000"
 API = "http://localhost:4000"
 PASSWORDS = {"gestor.demo": "DEMO_MANAGER_PASSWORD", "qualidade.demo": "DEMO_QUALITY_PASSWORD", "operador.demo": "DEMO_OPERATOR_PASSWORD"}
 VIDEO_DIR = os.environ.get("VIDEO_DIR")
+SHOT_DIR = os.environ.get("SHOT_DIR")  # screenshots for the README, taken at the moments of the scene
 PAUSE = float(os.environ.get("SCENE_PAUSE", "0"))  # extra seconds per caption, for the video
 SIZE = {"width": 1280, "height": 720}
 
@@ -52,6 +53,15 @@ def say(page: Page, text: str, pause: float | None = None) -> None:
     step(text)
     page.evaluate(CAPTION_JS, text)
     page.wait_for_timeout(int(1000 * (PAUSE if pause is None else pause)))
+
+
+def shot(page: Page, name: str, full_page: bool = False) -> None:
+    """Saves a screenshot without the caption, when SHOT_DIR is set (scripts/demo.sh --screenshots)."""
+    if not SHOT_DIR:
+        return
+    page.evaluate("() => document.getElementById('torre-demo-caption')?.remove()")
+    page.screenshot(path=os.path.join(SHOT_DIR, f"{name}.png"), full_page=full_page)
+    step(f"   imagem: {name}.png")
 
 
 def login(page: Page, user: str) -> None:
@@ -167,10 +177,18 @@ def test_01_full_scene_through_the_panel():
         expect(page.locator(".stat", has_text="pedidos bloqueados").locator(".stat-value")).not_to_have_text(zero, timeout=30_000)
         step(f"   {len(holds)} lote(s) em quarentena e {len(blocked)} pedido(s) bloqueado(s) pela excursão {exc_id}")
         page.wait_for_timeout(int(1000 * PAUSE))
+        shot(page, "torre-excursao-aberta")
+        if SHOT_DIR:
+            tv = ctx.new_page()
+            tv.goto(f"{PANEL}/tv")
+            expect(tv.locator("section.tv-zone", has_text="CF-01").get_by_text("Excursão aberta")).to_be_visible(timeout=30_000)
+            shot(tv, "modo-tv")
+            tv.close()
 
         zone.get_by_role("link", name="Gráfico da zona").click()
         page.wait_for_url(f"{PANEL}/zonas/CF-01")
         expect(page.locator("svg.chart rect.exc").first).to_be_attached(timeout=30_000)
+        shot(page, "zona-grafico")
         say(page, "O gráfico da zona mostra a faixa permitida (verde) e o período fora da faixa (vermelho).")
 
         # 5. Recovery: the excursion closes, no lot is released by that.
@@ -190,6 +208,7 @@ def test_01_full_scene_through_the_panel():
         expect(cards.first).to_be_visible()
         count = cards.count()
         assert count >= 2, f"esperava pelo menos 2 lotes em quarentena, há {count}"
+        shot(page, "quarentena")
         say(page, "6. A qualidade analisa cada lote com os dados da excursão. Liberar ou reprovar exige justificativa.")
         expect(cards.first.get_by_role("button", name="Liberar lote")).to_be_disabled()
         cards.first.locator("textarea").fill("Estudo de estabilidade cobre o pico registrado por este período. Lote liberado.")
@@ -206,6 +225,7 @@ def test_01_full_scene_through_the_panel():
         for label in ("Excursão aberta", "Quarentena aplicada", "Pedido mudou de estado", "Excursão encerrada"):
             expect(timeline.get_by_text(label, exact=True).first).to_be_visible(timeout=30_000)
         expect(timeline.get_by_text("Decisão da qualidade", exact=True)).to_have_count(2, timeout=60_000)
+        shot(page, "linha-do-tempo", full_page=True)
         say(page, "7. A linha do tempo da excursão reúne tudo, do sensor à decisão, com quem fez o quê e quando.")
         page.mouse.wheel(0, 900)
         page.wait_for_timeout(int(1000 * PAUSE))
@@ -214,6 +234,7 @@ def test_01_full_scene_through_the_panel():
         page.get_by_role("navigation").get_by_role("link", name="Auditoria").click()
         page.get_by_role("button", name="Verificar a cadeia agora").click()
         expect(page.get_by_text(re.compile(r"Cadeia íntegra: [\d.]+ registros conferidos"))).to_be_visible(timeout=90_000)
+        shot(page, "auditoria-cadeia-integra")
         say(page, "8. A trilha de auditoria é encadeada por SHA-256: alterar ou apagar um registro é detectado no registro exato.")
         say(page, "TORRE · ambiente de demonstração com dados simulados.", PAUSE + 1)
 
@@ -225,3 +246,33 @@ def test_01_full_scene_through_the_panel():
             target = os.path.join(VIDEO_DIR, "cena-completa.webm")
             shutil.move(video.path(), target)
             step(f"vídeo gravado: {target}")
+
+
+def test_02_tv_mode_without_login():
+    """The TV mode (/tv) opens without login, shows the zones and the counters, has no control and asks the API
+    only for its snapshot, without creating any cookie (docs/decisoes/0020-modo-tv.md)."""
+    forward.start()
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        ctx = browser.new_context(viewport=SIZE, locale="pt-BR", timezone_id=os.environ.get("TZ", "America/Sao_Paulo"))
+        page = ctx.new_page()
+        requests: list[str] = []
+        problems: list[str] = []
+        page.on("request", lambda r: requests.append(r.url))
+        page.on("pageerror", lambda e: problems.append(f"erro na página: {e}"))
+        page.on("console", lambda m: problems.append(m.text) if m.type == "error" and ("Content Security Policy" in m.text or "Refused to" in m.text) else None)
+        page.goto(f"{PANEL}/tv")
+        for code in ("CF-01", "CF-02", "SECA"):
+            expect(page.locator("section.tv-zone", has_text=code)).to_be_visible(timeout=30_000)
+        expect(page.get_by_text("excursões abertas")).to_be_visible()
+        expect(page.get_by_text("Ambiente de demonstração com dados simulados")).to_be_visible()
+        controls = page.locator("button, input, textarea, select, form, a[href]").count()
+        assert controls == 0, f"{controls} controle(s) no modo TV"
+        page.wait_for_timeout(6000)  # at least one refresh
+        api_calls = [u for u in requests if u.startswith(API)]
+        assert len(api_calls) >= 2 and all(u == f"{API}/tv/snapshot" for u in api_calls), api_calls
+        assert ctx.cookies() == [], f"o modo TV criou cookie: {ctx.cookies()}"
+        assert not problems, f"problemas no navegador: {problems}"
+        step(f"modo TV sem login: {page.locator('section.tv-zone').count()} zonas, {len(api_calls)} leituras do resumo, nenhum controle")
+        ctx.close()
+        browser.close()
