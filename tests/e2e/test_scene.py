@@ -59,8 +59,12 @@ def shot(page: Page, name: str, full_page: bool = False) -> None:
     """Saves a screenshot without the caption, when SHOT_DIR is set (scripts/demo.sh --screenshots)."""
     if not SHOT_DIR:
         return
-    page.evaluate("() => document.getElementById('torre-demo-caption')?.remove()")
+    # The notices are only hidden for the picture: React owns those nodes, so they are never removed by hand.
+    page.evaluate("() => { document.getElementById('torre-demo-caption')?.remove();"
+                  " const t = document.querySelector('.toasts'); if (t) t.style.visibility = 'hidden'; window.scrollTo(0, 0); }")
+    page.wait_for_timeout(300)
     page.screenshot(path=os.path.join(SHOT_DIR, f"{name}.png"), full_page=full_page)
+    page.evaluate("() => { const t = document.querySelector('.toasts'); if (t) t.style.visibility = ''; }")
     step(f"   imagem: {name}.png")
 
 
@@ -268,7 +272,11 @@ def test_02_tv_mode_without_login():
         expect(page.get_by_text("Ambiente de demonstração com dados simulados")).to_be_visible()
         controls = page.locator("button, input, textarea, select, form, a[href]").count()
         assert controls == 0, f"{controls} controle(s) no modo TV"
-        page.wait_for_timeout(6000)  # at least one refresh
+        # At least one refresh (every 5 s): wait for it, up to 15 s on a loaded machine.
+        for _ in range(30):
+            if len([u for u in requests if u.startswith(API)]) >= 2:
+                break
+            page.wait_for_timeout(500)
         api_calls = [u for u in requests if u.startswith(API)]
         assert len(api_calls) >= 2 and all(u == f"{API}/tv/snapshot" for u in api_calls), api_calls
         assert ctx.cookies() == [], f"o modo TV criou cookie: {ctx.cookies()}"

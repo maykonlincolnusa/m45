@@ -11,8 +11,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 video=0
 shots=0
-[ "${1:-}" = "--video" ] && video=1
-[ "${1:-}" = "--screenshots" ] && shots=1
+for a in "$@"; do
+  case "$a" in
+    --video) video=1 ;;
+    --screenshots) shots=1 ;;
+    *) echo "demo: opção desconhecida: $a (use --video e/ou --screenshots)" >&2; exit 1 ;;
+  esac
+done
 
 for svc in web bff keycloak; do
   state="$(docker inspect -f '{{.State.Health.Status}}' "${COMPOSE_PROJECT_NAME}-${svc}-1" 2>/dev/null || echo ausente)"

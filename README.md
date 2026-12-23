@@ -1,29 +1,86 @@
-# TORRE
+<div align="center">
 
-**Torre de controle para operações logísticas: uma plataforma só, para várias frentes operacionais.** Galpão e armazenagem, farma, alimentos, produtos químicos, e-commerce e entrega para marketplaces, energia e automação industrial usam o mesmo núcleo: sensores, estoque por lote, pedidos, regras e trilha de auditoria num único fluxo de eventos. Na demonstração atual, quando uma câmara fria sai da faixa, a TORRE coloca em quarentena os lotes afetados antes que eles sejam expedidos. Cada decisão fica numa trilha de auditoria em que a adulteração é detectável.
+<h1>M45</h1>
+
+<p><strong>TORRE: torre de controle para operações logísticas</strong><br>
+Uma plataforma só para várias frentes operacionais: sensores, estoque, pedidos e auditoria num único fluxo de eventos.</p>
 
 [![ci](https://github.com/maykonlincolnusa/m45/actions/workflows/ci.yml/badge.svg)](https://github.com/maykonlincolnusa/m45/actions/workflows/ci.yml)
 [![codeql](https://github.com/maykonlincolnusa/m45/actions/workflows/codeql.yml/badge.svg)](https://github.com/maykonlincolnusa/m45/actions/workflows/codeql.yml)
+![licença](https://img.shields.io/badge/licen%C3%A7a-todos%20os%20direitos%20reservados-555)
+![dados](https://img.shields.io/badge/dados-simulados-b58900)
+
+![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
+![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-Fastify-3178C6?logo=typescript&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.15-3776AB?logo=python&logoColor=white)
+![Keras](https://img.shields.io/badge/Keras-3.16-D00000?logo=keras&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18%20%2B%20TimescaleDB-4169E1?logo=postgresql&logoColor=white)
+![Kafka](https://img.shields.io/badge/Kafka%20API-Redpanda-231F20?logo=apachekafka&logoColor=white)
+![Keycloak](https://img.shields.io/badge/OIDC-Keycloak-4D4D4D?logo=keycloak&logoColor=white)
+
+</div>
+
+![A Torre durante uma excursão na câmara fria CF-01: fluxo do incidente, lotes em quarentena e pedidos retidos, ao vivo](docs/imagens/torre-excursao-aberta.png)
 
 > **Demonstração técnica com dados simulados.** O galpão, os sensores, os produtos e os pedidos são fictícios, e o painel avisa isso. Nenhum nome corresponde a empresa, marca ou pessoa real. O projeto não está em uso por nenhuma empresa e não tem certificação regulatória. As faixas e os tempos das zonas são parâmetros de demonstração, não limites regulatórios.
 
 ## Em 1 minuto
 
-A câmara fria esquenta. A TORRE abre a excursão depois do tempo configurado fora da faixa, coloca em quarentena os lotes da câmara e bloqueia os pedidos que usam esses lotes, sem passo manual. A qualidade decide lote a lote, com justificativa. Cada passo fica numa trilha de auditoria encadeada por SHA-256, em que a adulteração é detectada no registro exato.
+**Galpão e armazenagem, farma, alimentos, produtos químicos, e-commerce e entrega para marketplaces, energia e automação industrial** usam o mesmo núcleo. Na demonstração, uma câmara fria esquenta. A TORRE abre a excursão depois do tempo configurado fora da faixa, coloca em quarentena os lotes da câmara e bloqueia os pedidos que usam esses lotes, sem passo manual. A qualidade decide lote a lote, com justificativa. Cada passo fica numa trilha de auditoria encadeada por SHA-256, em que a adulteração é detectada no registro exato.
 
-O roteiro dessa cena roda sozinho num navegador de verdade: `scripts/demo.sh` imprime cada passo com o horário.
+| Da leitura do sensor à decisão | |
+| --- | --- |
+| **Sem passo manual** | Sensor → excursão → quarentena → pedido retido, em segundos, por eventos com contrato |
+| **Ninguém expede lote bloqueado** | Quarentena e expedição disputando o mesmo saldo 100 vezes: nenhuma unidade bloqueada sai, e o saldo nunca fica negativo |
+| **Decisão humana rastreável** | Só a qualidade libera ou reprova, sempre com justificativa, nome e horário |
+| **Adulteração detectável** | Trilha encadeada por SHA-256; `GET /verify` aponta o registro exato alterado |
+| **Alerta antecipado (Keras)** | Em dados sintéticos, o modelo reconhece a falha de refrigeração com mediana de 36 s antes da regra |
+| **Segurança testada a cada execução** | 58 testes de vazamento: portas, rotas, tokens forjados, entradas hostis, logs e cabeçalhos |
+| **Uma instalação por empresa** | A pilha inteira roda num notebook com 4 GB para o Docker; cada empresa recebe o próprio ambiente |
+
+### As telas
+
+| | |
+| --- | --- |
+| ![Gráfico da zona com a faixa permitida e o período fora da faixa](docs/imagens/zona-grafico.png) | ![Fila da qualidade com os lotes em quarentena](docs/imagens/quarentena.png) |
+| **Zona:** a faixa permitida e o período fora da faixa | **Quarentena:** a qualidade libera ou reprova, sempre com justificativa |
+| ![Linha do tempo da excursão, do sensor à decisão](docs/imagens/linha-do-tempo.png) | ![Modo TV: a tela da parede, só leitura e sem login](docs/imagens/modo-tv.png) |
+| **Linha do tempo:** do sensor à decisão, com quem fez o quê e quando | **Modo TV:** a tela da parede, só leitura e sem login |
+| ![Verificação da trilha de auditoria: cadeia íntegra](docs/imagens/auditoria-cadeia-integra.png) | ![Cena da demonstração: o modelo alerta antes da regra abrir a excursão](ml/results/cena-da-demonstracao.png) |
+| **Auditoria:** a cadeia inteira conferida em um clique | **Alerta antecipado:** o modelo Keras avisa antes da regra |
+
+As imagens são do painel de verdade, capturadas pela própria cena automática (`scripts/demo.sh --screenshots`) num Chromium em contêiner.
 
 ### Rodar em 3 comandos
 
 Só precisa de Docker e Git; todo o resto roda em contêiner.
 
 ```bash
-git clone https://github.com/maykonlincolnusa/m45.git torre && cd torre
+git clone https://github.com/maykonlincolnusa/m45.git && cd m45
 scripts/up.sh      # gera segredos aleatórios, constrói as imagens e sobe a pilha
 scripts/demo.sh    # a cena completa num navegador, passo a passo, com horário
 ```
 
 Depois: o painel fica em <http://localhost:3000> (os usuários de demonstração e as senhas ficam no `.env` gerado) e o modo TV em <http://localhost:3000/tv>.
+
+<details>
+<summary><strong>Summary in English</strong></summary>
+
+M45 is the project behind TORRE, a control tower for logistics operations, built as a technical demonstration with simulated data. One core (sensors, lot-level inventory, orders, rules and an audit trail on a single event stream) serves several operational fronts: warehousing, pharma and food cold chain, chemicals, e-commerce and marketplace delivery, energy and industrial automation.
+
+The demonstrated scene: a cold room warms up; telemetry opens an excursion after the configured time out of range; inventory quarantines every lot in the zone; orders using those lots are blocked before shipping; the manager watches it live; quality releases or rejects each lot with a justification; and a SHA-256 hash-chained audit trail makes tampering detectable at the exact record.
+
+- **Services:** Go (telemetry, audit), C# / .NET 10 (inventory, orders), TypeScript / Fastify (panel API), Next.js (panel), Python (sensor simulator), Keras (early-warning model study).
+- **Infrastructure:** PostgreSQL with TimescaleDB, Redpanda (Kafka API), Mosquitto (MQTT), Keycloak (OIDC).
+- **Patterns:** CloudEvents with JSON Schema contracts, transactional outbox, idempotent consumers, dead-letter queue, gRPC between orders and inventory, server-side roles, live updates over SSE.
+- **Runs on a laptop:** the whole stack fits in 4 GB for Docker; every build and test runs in containers; CI runs on GitHub Actions with Trivy, gitleaks and CodeQL.
+- **Status:** see [Situação atual](#situação-atual). No cloud resource has been created.
+
+Everything is fictitious: no real company, brand, customer, production use or regulatory certification is implied.
+
+</details>
 
 ## Sumário
 
@@ -36,6 +93,7 @@ Depois: o painel fica em <http://localhost:3000> (os usuários de demonstração
 - [Como rodar](#como-rodar)
 - [Testes](#testes)
 - [Medições](#medições)
+- [Modelo de alerta antecipado](#modelo-de-alerta-antecipado-keras-e-tensorboard)
 - [Segurança](#segurança)
 - [Dados públicos reais](#dados-públicos-reais)
 - [Estrutura do repositório](#estrutura-do-repositório)
@@ -176,8 +234,8 @@ flowchart LR
 - **Windows:** não testado.
 
 ```bash
-git clone https://github.com/maykonlincolnusa/m45.git torre
-cd torre
+git clone https://github.com/maykonlincolnusa/m45.git
+cd m45
 scripts/check-env.sh   # confere Docker, memória da VM, disco e portas livres
 scripts/up.sh          # gera o .env com segredos aleatórios, constrói uma imagem por vez e sobe
 scripts/test.sh        # todos os testes, em contêineres, a partir de dados limpos (--keep-data mantém os dados)

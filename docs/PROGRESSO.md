@@ -57,10 +57,41 @@ Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-s
 - Detalhes em `ml/results/relatorio.md`.
 - Correção no caminho: o `.dockerignore` não deixava os arquivos de `ml/` entrarem no build.
 
+### Cena no navegador com o painel novo: saída real de `scripts/demo.sh` (2026-12-23 17:30)
+
+```text
+[17:28:19] cena completa pelo painel, num navegador de verdade (Chromium em contêiner)
+[17:28:23] preparação: 12 quarentena(s) de testes anteriores liberada(s); galpão normal
+[17:28:24] 1. O gestor acompanha a Torre ao vivo: câmaras, sensores, quarentenas e pedidos.
+[17:28:25] 2. Falha de refrigeração simulada na câmara fria CF-01. A faixa permitida é de 2 a 8 °C.
+[17:28:35] 3. A temperatura passou de 8 °C. A excursão só abre depois de 30 s fora da faixa: um pico curto não dispara nada.
+[17:29:06] 4. Excursão aberta. O estoque coloca em quarentena os lotes da zona e bloqueia os pedidos que usam esses lotes.
+[17:29:06]    12 lote(s) em quarentena e 11 pedido(s) bloqueado(s) pela excursão 9a7305b8-9350-4a48-83b4-225c8034b370
+[17:29:06]    imagem: torre-excursao-aberta.png
+[17:29:07]    imagem: modo-tv.png
+[17:29:07]    imagem: zona-grafico.png
+[17:29:07] O gráfico da zona mostra a faixa permitida (verde) e o período fora da faixa (vermelho).
+[17:29:08] 5. A refrigeração volta. A excursão encerra depois de 30 s dentro da faixa, e nenhum lote é liberado por isso.
+[17:29:58] Excursão encerrada. Os 12 lotes continuam em quarentena: quem decide é a qualidade.
+[17:29:59]    imagem: quarentena.png
+[17:29:59] 6. A qualidade analisa cada lote com os dados da excursão. Liberar ou reprovar exige justificativa.
+[17:29:59] Um lote liberado e outro reprovado, cada um com justificativa, o nome de quem decidiu e o horário.
+[17:30:00]    imagem: linha-do-tempo.png
+[17:30:00] 7. A linha do tempo da excursão reúne tudo, do sensor à decisão, com quem fez o quê e quando.
+[17:30:01]    imagem: auditoria-cadeia-integra.png
+[17:30:01] 8. A trilha de auditoria é encadeada por SHA-256: alterar ou apagar um registro é detectado no registro exato.
+[17:30:01] TORRE · ambiente de demonstração com dados simulados.
+2 passed in 108.54s (0:01:48)
+```
+
+- As imagens do README saem dessa mesma execução (`scripts/demo.sh --screenshots`). O vídeo da cena (2 min 17 s, com legendas) sai de `scripts/demo.sh --video`. As duas opções podem ser usadas juntas.
+- Correções no roteiro do navegador:
+  - o teste do modo TV espera a segunda atualização por até 15 s, em vez de 6 s fixos;
+  - as capturas sobem a página até o topo e escondem os avisos só durante a foto. Remover os nós do React por fora quebrava a tela.
+
 ### Pendente
 
-- Rodar a suíte inteira de novo com o painel novo, inclusive a cena no navegador.
-- Capturar as imagens das telas (`scripts/demo.sh --screenshots`).
+- Rodar a suíte inteira de novo com o painel novo, de dados limpos, numa máquina sem falta de memória.
 
 ## Etapa 6: painel e cena completa
 
