@@ -206,3 +206,69 @@ def ago(seconds: float) -> datetime:
     """UTC instant truncated to milliseconds: the precision readings are sent and stored with."""
     at = datetime.now(timezone.utc) - timedelta(seconds=seconds)
     return at.replace(microsecond=at.microsecond // 1000 * 1000)
+
+
+# ------------------------------------------------------------------ OIDC (demo users) and inventory API
+
+INVENTORY = os.environ.get("INVENTORY_URL", "http://inventory:8080")
+KEYCLOAK_TOKEN_URL = "http://keycloak:8080/realms/torre/protocol/openid-connect/token"
+DEMO_USERS = {"operador.demo": "DEMO_OPERATOR_PASSWORD", "qualidade.demo": "DEMO_QUALITY_PASSWORD",
+              "gestor.demo": "DEMO_MANAGER_PASSWORD"}
+_tokens: dict[str, tuple[float, str]] = {}
+
+
+def token(username: str) -> str:
+    """Access token of a demo user (password grant of the test-only client of the demo realm)."""
+    cached = _tokens.get(username)
+    if cached and cached[0] > time.monotonic():
+        return cached[1]
+    r = httpx.post(KEYCLOAK_TOKEN_URL, timeout=10, data={
+        "grant_type": "password", "client_id": "torre-tests", "client_secret": env("OIDC_TESTS_CLIENT_SECRET"),
+        "username": username, "password": env(DEMO_USERS[username]), "scope": "openid"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    _tokens[username] = (time.monotonic() + body["expires_in"] - 30, body["access_token"])
+    return body["access_token"]
+
+
+def inv(path: str, **params) -> dict:
+    r = httpx.get(f"{INVENTORY}{path}", params={k: v for k, v in params.items() if v is not None}, timeout=10)
+    assert r.status_code == 200, f"GET {path}: {r.status_code} {r.text}"
+    return r.json()
+
+
+def holds(zone: str | None = None, status: str | None = None, excursion_id: str | None = None) -> list[dict]:
+    return inv("/holds", zone=zone, status=status, excursionId=excursion_id)["holds"]
+
+
+def balances(zone: str | None = None) -> list[dict]:
+    return inv("/lots", zone=zone)["balances"]
+
+
+def decide(hold_id: str, decision: str | None, justification: str | None, user: str | None = "qualidade.demo") -> httpx.Response:
+    headers = {"Authorization": f"Bearer {token(user)}"} if user else {}
+    return httpx.post(f"{INVENTORY}/holds/{hold_id}/decision", headers=headers, timeout=10,
+                      json={"decision": decision, "justification": justification})
+
+
+def release_open_holds(reason: str = "Liberação de limpeza do teste de aceite (ambiente de demonstração).") -> int:
+    """Leaves no OPEN quarantine behind, so each test starts from available stock."""
+    count = 0
+    for h in holds(status="OPEN"):
+        r = decide(h["holdId"], "RELEASED", reason)
+        assert r.status_code in (200, 409), r.text
+        count += r.status_code == 200
+    if count:
+        log(f"{count} quarentena(s) abertas liberadas na limpeza")
+    return count
+
+
+def produce(topic: str, key: str, value: bytes, times: int = 1) -> None:
+    """Publishes raw bytes as another service would (no compression, acks=all)."""
+    from kafka import KafkaProducer
+    producer = KafkaProducer(bootstrap_servers=KAFKA, acks="all", client_id="torre-acceptance")
+    try:
+        for _ in range(times):
+            producer.send(topic, key=key.encode(), value=value).get(timeout=20)
+    finally:
+        producer.close()

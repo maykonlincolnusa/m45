@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Code shared by inventory and orders: CloudEvents envelope, transactional outbox, idempotent
+       consumer with DLQ, contract validation, configuration from environment and health checks. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Confluent.Kafka" />
+    <PackageReference Include="JsonSchema.Net" />
+  </ItemGroup>
+</Project>

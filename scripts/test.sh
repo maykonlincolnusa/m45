@@ -77,6 +77,17 @@ if [ "$static_only" -eq 0 ]; then
   compose --profile test run --rm --no-deps -e DOWN_FROM="$down_from" -e DOWN_TO="$down_to" tests -m restart
   ok_or_fail $? "nenhuma leitura perdida com a telemetria parada"
 
+  step "estoque parado durante a excursão (aceite 9)"
+  compose stop -t 15 inventory >/dev/null 2>&1
+  log "   estoque parado com SIGTERM; a câmara CF-01 vai esquentar com ele parado"
+  compose --profile test run --rm --no-deps -e TORRE_ORCHESTRATED=1 tests -m inventory_down
+  part1=$?
+  compose start inventory >/dev/null 2>&1
+  wait_for_stack 120
+  compose --profile test run --rm --no-deps -e TORRE_ORCHESTRATED=1 tests -m inventory_back
+  part2=$?
+  [ "$part1" -eq 0 ] && [ "$part2" -eq 0 ]; ok_or_fail $? "quarentena aplicada depois da volta do estoque, sem perda"
+
   step "arquitetura das imagens em execução ($(docker_arch))"
   check_running_arch; ok_or_fail $? "sem emulação"
 

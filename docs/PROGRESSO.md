@@ -5,12 +5,92 @@
 | 0. Verificação e plano | Concluída | 2026-12-23 |
 | 1. Base | Concluída | 2026-12-23 |
 | 2. Telemetria | Concluída | 2026-12-23 |
-| 3. Estoque | Em andamento | |
+| 3. Estoque | Concluída | 2026-12-23 |
 | 4. Pedidos | Não iniciada | |
 | 5. Auditoria e BFF | Não iniciada | |
 | 6. Painel e cena completa | Não iniciada | |
 | 7. Endurecimento e README | Não iniciada | |
 | 8. Azure | Planejada; nenhum recurso em nuvem criado | |
+
+## Etapa 3: estoque
+
+### Feito
+
+- **Serviço `inventory`** (`services/dotnet/src/Torre.Inventory`, .NET 10):
+  - produtos, lotes, posições e saldos carregados do seed uma única vez;
+  - razão de movimentações só de inserção, com o saldo mantido por gatilho e sem valor negativo;
+  - quarentena automática de todo o saldo da zona quando a excursão abre, com o evento `QuarantineApplied`;
+  - registro `SHIPPED_DURING_EXCURSION` quando um lote saiu entre a primeira leitura fora da faixa e o bloqueio;
+  - decisão da qualidade com o token do próprio usuário, perfil `quality` e justificativa obrigatória ([0012](decisoes/0012-decisao-da-qualidade-no-estoque.md));
+  - servidor gRPC `StockService` (reserva FEFO, liberação e baixa com bloqueio de linha), usado pelos pedidos na Etapa 4;
+  - consumidor idempotente, fila de mensagens mortas e outbox transacional.
+- **Biblioteca comum** `Torre.Messaging`: envelope CloudEvents, outbox, consumidor idempotente com DLQ, validação de contrato, saúde.
+- **12 testes unitários e de contrato** rodam no build da imagem.
+- **8 testes de aceite novos** (critérios 4, 6, 7, 8 e 11, mais DLQ e liberação) e o **teste 9**: estoque parado com SIGTERM durante a excursão, quarentena aplicada na volta.
+
+### Problemas encontrados e corrigidos
+
+1. A auditoria do NuGet barrou o build: o `Microsoft.Bcl.Cryptography` 10.0.2, trazido pelo JwtBearer, tem o GHSA-jhxf-6qff-p2jg. A versão 10.0.16 foi fixada pela pinagem transitiva central ([0001](decisoes/0001-versoes.md)).
+2. **Memória:** o serviço subiu com pico de 139 MiB num limite de 160 MiB. O limite foi para 192 MiB, em vez de desligar o W^X do .NET ([0002](decisoes/0002-orcamento-de-memoria.md)).
+3. **`GET /lots` respondia 500:** as datas vinham do banco como `date` e o código esperava `DateTime`. Corrigido no estoque e no serviço gRPC.
+4. **Aviso `libgssapi_krb5`:** o Npgsql tentava Kerberos, que a imagem não tem. O GSS foi desligado na conexão.
+
+### Teste: saída real de `scripts/test.sh` (2026-12-23 12:19)
+
+```text
+[12:20:19] == compose: orçamento de memória e portas
+[12:20:19]    ok: check-compose
+[12:20:19] == protobuf: buf lint
+[12:20:20]    ok: buf lint
+[12:20:20] == imagem de testes
+[12:20:21]    ok: build tests
+[12:20:21] == contratos e seed (pytest -m static)
+====================== 34 passed, 36 deselected in 0.38s =======================
+[12:20:23]    ok: pytest static
+[12:20:23] == tópicos no Redpanda
+   tópicos: audit.actions.v1 dlq.v1 inventory.events.v1 orders.events.v1 telemetry.events.v1
+[12:20:23]    ok: exatamente os 5 tópicos da Fase 1
+   auto_create_topics_enabled: false
+[12:20:23]    ok: criação automática de tópicos desligada
+[12:20:23]    ok: audit.actions.v1: delete (sem compaction) e retenção de 7 dias
+[12:20:24]    ok: dlq.v1: delete (sem compaction) e retenção de 7 dias
+[12:20:24]    ok: inventory.events.v1: delete (sem compaction) e retenção de 7 dias
+[12:20:24]    ok: orders.events.v1: delete (sem compaction) e retenção de 7 dias
+[12:20:24]    ok: telemetry.events.v1: delete (sem compaction) e retenção de 7 dias
+[12:20:24] == infraestrutura (pytest -m infra)
+====================== 17 passed, 53 deselected in 7.19s =======================
+[12:20:32]    ok: pytest infra
+[12:20:32] == aceite (pytest -m acceptance, perfil demo)
+================ 16 passed, 54 deselected in 353.06s (0:05:53) =================
+[12:26:26]    ok: pytest acceptance
+[12:26:26] == telemetria: SIGTERM sem perder leitura
+[12:26:27]    telemetria parada com SIGTERM às 2026-12-23T15:26:27.153+00:00; o simulador continua publicando por 12 s
+======================= 1 passed, 69 deselected in 0.33s =======================
+[12:27:07]    ok: nenhuma leitura perdida com a telemetria parada
+[12:27:07] == estoque parado durante a excursão (aceite 9)
+[12:27:08]    estoque parado com SIGTERM; a câmara CF-01 vai esquentar com ele parado
+====================== 1 passed, 69 deselected in 40.97s =======================
+======================= 1 passed, 69 deselected in 0.55s =======================
+[12:28:10]    ok: quarentena aplicada depois da volta do estoque, sem perda
+[12:28:11] == arquitetura das imagens em execução (arm64)
+[12:28:12]    ok: sem emulação
+[12:28:12] == consumo de memória (docker stats)
+NAME                MEM USAGE / LIMIT   MEM %
+torre-inventory-1   114.9MiB / 192MiB   59.85%
+torre-keycloak-1    526.5MiB / 640MiB   82.26%
+torre-mosquitto-1   5.406MiB / 32MiB    16.89%
+torre-postgres-1    92.89MiB / 320MiB   29.03%
+torre-redpanda-1    240.9MiB / 448MiB   53.78%
+torre-simulator-1   37.43MiB / 64MiB    58.48%
+torre-telemetry-1   13MiB / 64MiB       20.32%
+[12:28:13] TODOS OS TESTES PASSARAM
+```
+
+Trivy na imagem `torre/inventory:local`, com o mesmo comando do CI: 0 HIGH/CRITICAL (`trivy exit=0`).
+
+### Memória
+
+Medida com `docker stats` (tabela acima): **1031 MiB em uso**. A soma dos limites, com todos os profiles, é de 1984 MiB. O estoque usa 115 de 192 MiB depois dos testes.
 
 ## Etapa 2: telemetria e simulador
 

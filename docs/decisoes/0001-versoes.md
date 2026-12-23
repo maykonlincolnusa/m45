@@ -64,6 +64,18 @@ A regra do projeto é consultar a versão estável atual de cada dependência e 
 | `golang.org/x/net` (indireta) | v0.65.0 | Subiu de v0.55.0 por 5 CVEs HIGH ([0008](0008-seguranca-das-imagens.md)) |
 | `kafka-python` (testes de aceite) | 3.0.13 | Python puro, Apache-2.0; lê os eventos do barramento nos testes |
 
+### Atualizações na Etapa 3
+
+| Item | Versão fixada | Observação |
+| --- | --- | --- |
+| SDK .NET | `mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e` | |
+| Execução .NET | `mcr.microsoft.com/dotnet/aspnet:10.0.16-resolute-chiseled@sha256:46ef8465d7570b0068477c94d96184cd7eab8c2413050aa7ea1f9f92e7018c9a` | Sem shell; usuário `app` (1654) |
+| `Microsoft.AspNetCore.Authentication.JwtBearer` | 10.0.16 | Mesma versão do runtime |
+| `xunit.runner.visualstudio` | 4.0.2 | |
+| `Microsoft.Bcl.Cryptography` (transitiva) | 10.0.16 | A 10.0.2, trazida pelo JwtBearer, tem o GHSA-jhxf-6qff-p2jg. A auditoria do NuGet barrou o build, e a versão foi fixada pela pinagem transitiva central |
+
+O NuGet restaura com `packages.lock.json` e `--locked-mode` no build da imagem.
+
 ## Consequências
 
 - As versões de patch podem andar entre hoje e a etapa que usa cada dependência. Ao introduzir uma dependência, a versão é conferida de novo e qualquer mudança é anotada aqui.

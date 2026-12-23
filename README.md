@@ -48,7 +48,7 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 | 0 | Verificação do ambiente e plano | Concluída |
 | 1 | Base: PostgreSQL, Redpanda, Mosquitto, Keycloak, contratos de eventos, seed, scripts e CI | Concluída |
 | 2 | Telemetria (Go) e simulador de sensores (Python) | Concluída |
-| 3 | Estoque (.NET): lotes, saldos, quarentena e baixa por gRPC | Em construção |
+| 3 | Estoque (.NET): lotes, saldos, quarentena e baixa por gRPC | Concluída |
 | 4 | Pedidos (.NET): reserva FEFO, separação e expedição | Planejada |
 | 5 | Auditoria encadeada (Go) e BFF (Fastify) | Planejada |
 | 6 | Painel (Next.js) e roteiro da cena completa | Planejada |
@@ -59,9 +59,11 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 - os sensores simulados publicam por MQTT;
 - a telemetria grava as leituras e abre e encerra excursões;
 - a telemetria detecta sensor sem sinal e divergência entre sensores;
+- o estoque coloca em quarentena todo o saldo da zona quando a excursão abre;
+- a qualidade libera ou reprova cada lote, com justificativa e o próprio token;
 - os eventos são publicados no barramento com contrato validado.
 
-O painel ainda não existe. Por enquanto, a cena é acompanhada pelos testes e pelos logs (veja [Como rodar](#como-rodar)).
+Ainda não existem os pedidos, a auditoria e o painel. Por enquanto, a cena é acompanhada pelos testes e pelos logs (veja [Como rodar](#como-rodar)).
 
 ## Arquitetura
 
@@ -82,7 +84,7 @@ flowchart LR
   WEB -. OIDC .-> KC[Keycloak]
   BFF -. valida token .-> KC
   classDef planejado stroke-dasharray: 5 5
-  class INV,ORD,AUD,BFF,WEB planejado
+  class ORD,AUD,BFF,WEB planejado
 ```
 
 <sub>Contorno tracejado: ainda não está no ar.</sub>
@@ -91,7 +93,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | `simulator` | Python 3.15 | Galpão fictício: física das câmaras, 6 sensores e falhas sob comando | No ar |
 | `telemetry` | Go 1.27 | Leituras (hypertable TimescaleDB), excursões, `NO_SIGNAL`, divergência, calibração vencida | No ar |
-| `inventory` | C# / .NET 10 | Produtos, lotes, posições, movimentações, quarentena; servidor gRPC de baixa | Em construção |
+| `inventory` | C# / .NET 10 | Produtos, lotes, posições, movimentações, quarentena; servidor gRPC de baixa | No ar |
 | `orders` | C# / .NET 10 | Pedidos, reserva FEFO, separação, expedição, docas | Planejado |
 | `audit` | Go 1.27 | Trilha encadeada por SHA-256 e `GET /verify` | Planejado |
 | `bff` | TypeScript / Fastify | API do painel, OIDC, perfis de acesso, SSE | Planejado |
@@ -186,14 +188,14 @@ Tudo roda em contêiner, com o mesmo comando local e no CI:
 | 1 | Cena completa de ponta a ponta | Etapa 6 |
 | 2 | Pico curto não abre excursão | Automatizado, passando |
 | 3 | Sensor desligado vira `NO_SIGNAL`, nunca "normal" | Automatizado, passando |
-| 4 | A mesma mensagem 3 vezes gera um único efeito | Na telemetria, passando; no estoque e nos pedidos, Etapas 3 e 4 |
+| 4 | A mesma mensagem 3 vezes gera um único efeito | Na telemetria e no estoque, passando; nos pedidos, Etapa 4 |
 | 5 | Quarentena e expedição simultâneas, 100 vezes: nunca expede bloqueado, nunca fica negativo | Etapa 4 |
-| 6 | O fim da excursão não libera lote | Etapa 3 |
-| 7 | Perfil `operator` recebe 403 ao tentar liberar | Etapas 3 e 5 |
-| 8 | Liberação sem justificativa é recusada | Etapa 3 |
-| 9 | Estoque parado durante a excursão aplica a quarentena na volta, sem perda | Etapa 3 |
+| 6 | O fim da excursão não libera lote | Automatizado, passando |
+| 7 | Perfil `operator` recebe 403 ao tentar liberar | No estoque, passando; no BFF, Etapa 5 |
+| 8 | Liberação sem justificativa é recusada | Automatizado, passando |
+| 9 | Estoque parado durante a excursão aplica a quarentena na volta, sem perda | Automatizado, passando |
 | 10 | Registro de auditoria alterado é detectado no registro exato | Etapa 5 |
-| 11 | Lote de outra zona continua disponível | Etapa 3 |
+| 11 | Lote de outra zona continua disponível | Automatizado, passando |
 | 12 | Subida do zero num clone novo | Etapa 7 (prévia já feita na Etapa 1) |
 
 Além desses, a telemetria já tem testes de aceite para:
@@ -203,6 +205,12 @@ Além desses, a telemetria já tem testes de aceite para:
 - leituras duplicadas, atrasadas e fora de ordem;
 - mensagem com o identificador de outro sensor, recusada.
 
+E o estoque, para:
+- quarentena de todo o saldo da zona, de qualquer depositante, com evento dentro do contrato;
+- lote guardado nas duas câmaras, que fica bloqueado só na parte que estava na zona da excursão;
+- liberação pela qualidade, publicada uma única vez, e segunda decisão recusada;
+- mensagem fora do contrato ou JSON quebrado, que vai para a fila de mensagens mortas sem travar o consumo.
+
 ## Medições
 
 Só entram aqui números medidos, com o comando e a máquina.
@@ -211,19 +219,20 @@ Só entram aqui números medidos, com o comando e a máquina.
 - MacBook com Apple A18 Pro (6 núcleos), 8 GiB de RAM e macOS 27.2.1;
 - Docker Desktop 4.94.0, com a VM em aarch64 e 3916 MiB.
 
-**Memória com a pilha da Etapa 2 no ar.** É o último passo do `scripts/test.sh`, que roda `docker stats --no-stream` depois dos testes de aceite (2026-12-23):
+**Memória com a pilha da Etapa 3 no ar.** É o último passo do `scripts/test.sh`, que roda `docker stats --no-stream` depois dos testes de aceite (2026-12-23):
 
 | Contêiner | Em uso | Limite |
 | --- | --- | --- |
-| keycloak | 520 MiB | 640 MiB |
-| redpanda | 216 MiB | 448 MiB |
-| postgres | 80 MiB | 320 MiB |
-| simulator | 34 MiB | 64 MiB |
+| keycloak | 527 MiB | 640 MiB |
+| redpanda | 241 MiB | 448 MiB |
+| inventory | 115 MiB | 192 MiB |
+| postgres | 93 MiB | 320 MiB |
+| simulator | 37 MiB | 64 MiB |
 | telemetry | 13 MiB | 64 MiB |
 | mosquitto | 5 MiB | 32 MiB |
-| **Total** | **869 MiB** | |
+| **Total** | **1031 MiB** | |
 
-A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 1792 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
+A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 1984 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
 
 **Ainda sem medição:** vazão e latência de ponta a ponta. O teste de carga MQTT está previsto para a Etapa 7. Até lá, este README não traz número de desempenho.
 
@@ -297,7 +306,8 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
   - [0008](docs/decisoes/0008-seguranca-das-imagens.md) segurança das imagens;
   - [0009](docs/decisoes/0009-dados-publicos-reais.md) dados públicos reais;
   - [0010](docs/decisoes/0010-kafka-sem-compressao.md) mensagens Kafka sem compressão;
-  - [0011](docs/decisoes/0011-regras-da-telemetria.md) regras da telemetria: excursão, sem sinal e divergência.
+  - [0011](docs/decisoes/0011-regras-da-telemetria.md) regras da telemetria: excursão, sem sinal e divergência;
+  - [0012](docs/decisoes/0012-decisao-da-qualidade-no-estoque.md) decisão da qualidade validada no próprio estoque.
 
 ## Roteiro
 

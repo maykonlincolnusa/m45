@@ -32,7 +32,7 @@ Reentrega do Kafka, reenvio do sensor ou replay malicioso duplicam efeitos.
 
 | Defesa | Situação |
 | --- | --- |
-| Consumidores idempotentes, com tabela de eventos processados | Etapas 2 a 5 (teste de aceite 4) |
+| Consumidores idempotentes, com tabela de eventos processados | Já existe no estoque (`test_04_the_same_message_three_times_has_a_single_effect`); pedidos e auditoria nas Etapas 4 e 5 |
 | Leituras ordenadas pelo horário do sensor, com o horário de chegada guardado | Já existe (`test_late_and_out_of_order_readings_keep_sensor_time_and_arrival_time`) |
 | Leitura duplicada (mesmo sensor e horário) gravada uma vez | Já existe (`test_duplicate_reading_is_stored_once`) |
 | Telemetria parada com SIGTERM: o broker guarda o que não foi confirmado e reentrega | Já existe (`test_no_reading_is_lost_while_telemetry_was_stopped`) |
@@ -45,7 +45,9 @@ Um operador tenta liberar a quarentena, ou alguém com acesso ao banco altera o 
 
 | Defesa | Situação |
 | --- | --- |
-| Perfis no token OIDC, conferidos no servidor | Perfis no token: já existe. Checagem no BFF: Etapa 5 (aceite 7) |
+| Perfis no token OIDC, conferidos no servidor | Já existe no estoque, que valida o próprio token do usuário (`test_07_only_quality_can_decide`); no BFF, Etapa 5 |
+| Justificativa obrigatória e uma única decisão por quarentena, garantida também por gatilho no banco | Já existe (`test_08_decision_without_justification_is_refused`, `test_quality_releases_with_justification_once_and_the_decision_is_published`) |
+| O fim da excursão não libera lote | Já existe (`test_06_end_of_the_excursion_releases_no_lot`) |
 | Um banco por serviço; o papel de um serviço não abre o banco do outro | Já existe (`test_each_service_reaches_only_its_own_database`) |
 | Papel do serviço sem DDL | Já existe (`test_app_role_cannot_create_tables`) |
 | Auditoria só com `INSERT` e `SELECT` | Já existe (`test_audit_role_can_only_insert_and_select`) |
