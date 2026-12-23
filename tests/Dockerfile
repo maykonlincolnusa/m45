@@ -12,6 +12,7 @@ COPY base /work/base
 COPY acceptance /work/acceptance
 COPY security /work/security
 COPY web /work/web
+COPY load /work/load
 USER 10001
 ENTRYPOINT ["python", "-m", "pytest", "-p", "no:cacheprovider"]
 CMD ["-m", "static"]

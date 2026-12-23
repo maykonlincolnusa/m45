@@ -147,7 +147,7 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 | 4 | Pedidos (.NET): reserva FEFO, separação, bloqueio, reatendimento e saída por gRPC | Concluída |
 | 5 | Auditoria encadeada (Go) e BFF (Fastify) | Concluída |
 | 6 | Painel (Next.js) e roteiro da cena completa | Concluída |
-| 7 | Endurecimento, teste de carga e documentação final | Planejada |
+| 7 | Endurecimento, teste de carga e documentação final | Em andamento: teste de carga feito |
 | 8 | Nuvem portável: Kubernetes (Helm) e Terraform para Azure, AWS, Google Cloud e Oracle Cloud | Planejada; nenhum recurso em nuvem foi criado |
 
 **O que já funciona:**
@@ -360,6 +360,22 @@ A soma dos limites de todos os contêineres declarados, com todos os profiles, �
 
 **Ainda sem medição:** vazão e latência de ponta a ponta. O teste de carga MQTT está previsto para a Etapa 7. Até lá, este README não traz número de desempenho.
 
+### Carga na telemetria (MQTT)
+
+`scripts/load.sh` publica com as credenciais dos 6 sensores (QoS 1), em degraus de 20 s, e confere no banco o que foi gravado. Medido em 2026-12-23, num Apple A18 Pro com a VM do Docker de 6 CPUs e a pilha inteira no ar:
+
+| Leituras/s | Confirmadas pelo broker | Gravadas | Perdidas | Latência p50 / p95 / p99 |
+| --- | --- | --- | --- | --- |
+| 60 | 1.200 | 1.200 | 0 | 2 / 9 / 26 ms |
+| 300 | 6.000 | 6.000 | 0 | 1 / 6 / 11 ms |
+| 600 | 12.000 | 12.000 | 0 | 1 / 4 / 19 ms |
+| 1.200 | 24.000 | 24.000 | 0 | 0 / 8 / 33 ms |
+| 2.400 | 48.000 | 34.286 | 13.714 | 71 / 2.829 / 3.217 ms |
+
+- Picos na carga até 1.200/s: telemetria com 16 MiB e 23% de CPU, PostgreSQL com 101 MiB.
+- A operação simulada gera 3 leituras/s; sem perda, a telemetria aguentou 400 vezes isso.
+- A 2.400/s a telemetria gravou cerca de 1.660 leituras/s. O broker descartou o excedente, porque a fila por assinante é de 1.000 mensagens (`max_queued_messages`). Para operar acima disso, o caminho é gravar em lote ou ter mais de uma instância consumindo; os dois ficam registrados como limite conhecido.
+
 ## Modelo de alerta antecipado (Keras e TensorBoard)
 
 Estudo separado do caminho de decisão ([decisão 0021](docs/decisoes/0021-modelo-de-alerta-antecipado.md)). Uma rede Keras pequena (11.044 parâmetros) lê os últimos 60 s dos dois sensores de uma câmara e diz a situação: normal, porta aberta, falha de refrigeração ou sensor descalibrado. Os dados são **sintéticos**, gerados pela física do próprio simulador com as constantes variando, e o modelo não foi validado com câmara real.
@@ -443,7 +459,7 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
 │   └── simulator/        sensores e falhas
 ├── ml/                   modelo de alerta antecipado (Keras), relatório e registros do TensorBoard
 ├── tests/                executor pytest: estáticos, infraestrutura, aceite, segurança, navegador
-├── scripts/              check-env, up, down, test, reset, sim, demo, train, tensorboard (bash 3.2)
+├── scripts/              check-env, up, down, test, reset, sim, demo, load, train, tensorboard (bash 3.2)
 └── docs/                 plano, progresso, ameaças e decisões
 ```
 

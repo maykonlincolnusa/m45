@@ -9,10 +9,32 @@
 | 4. Pedidos | Concluída | 2026-12-23 |
 | 5. Auditoria e BFF | Concluída | 2026-12-23 |
 | 6. Painel e cena completa | Concluída | 2026-12-23 |
-| 7. Endurecimento e README | Não iniciada | |
+| 7. Endurecimento e README | Em andamento (teste de carga feito) | 2026-12-23 |
 | 8. Nuvem portável (Kubernetes + Terraform: Azure, AWS, Google Cloud, Oracle Cloud) | Planejada ([0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md)); nenhum recurso em nuvem criado | |
 
 Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-seguranca.md)): ativa desde 2026-12-23, entre as Etapas 4 e 5, e cresce a cada etapa.
+
+## Etapa 7, parte 1: teste de carga da telemetria
+
+- `scripts/load.sh` com `tests/load/test_telemetry_load.py` (marcador `load`, fora do `scripts/test.sh`): os 6 sensores publicam com as próprias credenciais, QoS 1, em degraus de 20 s; o teste confere no banco o que foi gravado e a latência do sensor até a telemetria.
+- Saída real (2026-12-23 17:33, Apple A18 Pro, VM do Docker com 6 CPUs):
+
+```text
+   60/s: 1200 confirmadas, 1200 gravadas, 0 perdidas; gravação 60.3/s; latência p50 2 ms, p95 9 ms, p99 26 ms, máx 38 ms
+  300/s: 6000 confirmadas, 6000 gravadas, 0 perdidas; gravação 300.2/s; latência p50 1 ms, p95 6 ms, p99 11 ms, máx 28 ms
+  600/s: 12000 confirmadas, 12000 gravadas, 0 perdidas; gravação 599.6/s; latência p50 1 ms, p95 4 ms, p99 19 ms, máx 90 ms
+ 1200/s: 24000 confirmadas, 24000 gravadas, 0 perdidas; gravação 1198.6/s; latência p50 0 ms, p95 8 ms, p99 33 ms, máx 107 ms
+1 passed in 81.18s
+   telemetry: memória 16.02 MiB (limite 64MiB), CPU 23.04%
+   postgres: memória 100.7 MiB (limite 320MiB), CPU 23.56%
+```
+
+- Rodada exploratória com `LOAD_RATES=2400,4800`:
+  - o degrau de 2.400/s terminou com `48000 confirmadas, 34286 gravadas, 13714 perdidas`, gravação de 1658.6/s e latência p95 de 2829 ms;
+  - o broker descarta o que passa da fila de 1.000 mensagens por assinante;
+  - a rodada foi interrompida no degrau de 4.800/s, porque o gerador em Python não acompanhava.
+- Limite conhecido: acima de cerca de 1.600 leituras/s, gravar em lote ou ter mais de uma instância consumindo.
+- Pendente na Etapa 7: testes de falha do broker, teste 12 (clone novo e reset), autenticação no Kafka.
 
 ## Modo TV, painel com mais recursos e correções de robustez (2026-12-23)
 
