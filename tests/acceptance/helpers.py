@@ -1,0 +1,208 @@
+"""Shared helpers for the acceptance tests. They talk to the running stack over the backend network:
+simulator control API, internal service APIs, MQTT (as a sensor), Kafka and PostgreSQL."""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+
+import httpx
+import paho.mqtt.client as mqtt
+import psycopg
+import pytest
+from jsonschema import Draft202012Validator
+from kafka import KafkaConsumer, TopicPartition
+from referencing import Registry, Resource
+
+CONTRACTS = Path(os.environ.get("CONTRACTS_DIR", "/work/contracts"))
+TELEMETRY = os.environ.get("TELEMETRY_URL", "http://telemetry:8080")
+SIMULATOR = os.environ.get("SIMULATOR_URL", "http://simulator:8090")
+KAFKA = os.environ.get("KAFKA_BROKERS", "redpanda:9092")
+CONTRACT_BASE = "https://torre.example/contracts/events/"
+
+
+def env(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        pytest.fail(f"variável de ambiente {name} ausente (o contêiner de testes lê o .env)")
+    return value
+
+
+def log(msg: str) -> None:
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def utc(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
+
+
+def parse_ts(s: str) -> datetime:
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def wait_until(what: str, fn: Callable[[], object], timeout: float, every: float = 1.0):
+    """Polls fn until it returns a truthy value; fails with a clear message after timeout."""
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        last = fn()
+        if last:
+            return last
+        time.sleep(every)
+    pytest.fail(f"tempo esgotado ({timeout:.0f} s) esperando: {what}; último valor: {last!r}")
+
+
+# ------------------------------------------------------------------ simulator
+
+def sim(command: str, target: str | None = None) -> dict:
+    r = httpx.post(f"{SIMULATOR}/commands", json={"command": command, "target": target},
+                   headers={"X-Simulator-Secret": env("SIMULATOR_CONTROL_SECRET")}, timeout=5)
+    assert r.status_code == 200, r.text
+    log(f"simulador: {command} {target or ''} -> {r.json()['message']}")
+    return r.json()
+
+
+# ------------------------------------------------------------------ telemetry API
+
+def zones() -> dict[str, dict]:
+    r = httpx.get(f"{TELEMETRY}/zones", timeout=5)
+    r.raise_for_status()
+    return {z["code"]: z for z in r.json()["zones"]}
+
+
+def zone(code: str) -> dict:
+    return zones()[code]
+
+
+def excursions(zone_code: str, status: str | None = None) -> list[dict]:
+    params = {"zone": zone_code, "limit": 500}
+    if status:
+        params["status"] = status
+    r = httpx.get(f"{TELEMETRY}/excursions", params=params, timeout=5)
+    r.raise_for_status()
+    return r.json()["excursions"]
+
+
+def stats() -> dict:
+    return httpx.get(f"{TELEMETRY}/stats", timeout=5).json()["sinceStart"]
+
+
+def make_zone_quiet(code: str, timeout: float = 180) -> None:
+    """Puts the warehouse back to normal and waits until the zone has no open excursion and is NORMAL."""
+    sim("normal")
+    wait_until(f"{code} sem excursão aberta e NORMAL",
+               lambda: not excursions(code, "OPEN") and zone(code)["status"] == "NORMAL", timeout, every=2)
+
+
+# ------------------------------------------------------------------ MQTT, as a sensor
+
+def publish_as_sensor(sensor_id: str, payloads: list[dict | bytes], topic_sensor: str | None = None) -> None:
+    """Publishes with the sensor's own credential (QoS 1) and waits for the broker to acknowledge."""
+    password = env(f"MQTT_SENSOR_{sensor_id.upper().replace('-', '_')}_PASSWORD")
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"acceptance-{uuid.uuid4().hex[:12]}",
+                         protocol=mqtt.MQTTv311)
+    client.username_pw_set(sensor_id, password)
+    client.connect("mosquitto", 1883, keepalive=10)
+    client.loop_start()
+    try:
+        for p in payloads:
+            body = p if isinstance(p, bytes) else json.dumps(p)
+            info = client.publish(f"torre/v1/sensors/{topic_sensor or sensor_id}/reading", body, qos=1)
+            info.wait_for_publish(timeout=5)
+            assert info.is_published(), "o broker não confirmou a publicação"
+    finally:
+        client.disconnect()
+        client.loop_stop()
+
+
+def reading(sensor_id: str, at: datetime, celsius: float, seq: int) -> dict:
+    return {"sensorId": sensor_id, "sensorTime": utc(at), "celsius": celsius, "seq": seq}
+
+
+# ------------------------------------------------------------------ PostgreSQL (telemetry, read-only use)
+
+def telemetry_db() -> psycopg.Connection:
+    return psycopg.connect(host="postgres", user="telemetry_app", password=env("PG_TELEMETRY_APP_PASSWORD"),
+                           dbname="telemetry", connect_timeout=5, autocommit=True)
+
+
+# ------------------------------------------------------------------ Kafka
+
+class EventWatch:
+    """Reads a topic from the current end onwards (started BEFORE the action under test)."""
+
+    def __init__(self, topic: str):
+        self.topic = topic
+        self.consumer = KafkaConsumer(bootstrap_servers=KAFKA, group_id=None, enable_auto_commit=False,
+                                      client_id="torre-acceptance", request_timeout_ms=20000)
+        deadline = time.monotonic() + 20
+        parts = None
+        while not parts and time.monotonic() < deadline:
+            self.consumer.topics()
+            parts = self.consumer.partitions_for_topic(topic)
+        assert parts, f"tópico {topic} sem partições visíveis"
+        self.consumer.assign([TopicPartition(topic, p) for p in sorted(parts)])
+        self.consumer.seek_to_end()
+        for tp in self.consumer.assignment():
+            self.consumer.position(tp)  # resolve the end offset now, not lazily after the action
+        self.records: list = []
+
+    def wait_for(self, what: str, predicate: Callable[[dict], bool], timeout: float = 60):
+        deadline = time.monotonic() + timeout
+        while True:
+            for rec in self.records:
+                if predicate(rec["value"]):
+                    return rec
+            if time.monotonic() > deadline:
+                pytest.fail(f"evento não chegou em {timeout:.0f} s: {what} ({len(self.records)} lidos)")
+            for batch in self.consumer.poll(timeout_ms=1000).values():
+                for msg in batch:
+                    self.records.append({"key": msg.key.decode() if msg.key else None,
+                                         "partition": msg.partition, "value": json.loads(msg.value)})
+
+    def close(self):
+        self.consumer.close()
+
+
+# ------------------------------------------------------------------ contracts
+
+_registry: Registry | None = None
+_catalog: dict | None = None
+
+
+def _load():
+    global _registry, _catalog
+    if _registry is None:
+        resources = []
+        for f in sorted((CONTRACTS / "events").glob("*.schema.json")):
+            doc = json.loads(f.read_text(encoding="utf-8"))
+            resources.append((doc["$id"], Resource.from_contents(doc)))
+        _registry = Registry().with_resources(resources)
+        _catalog = json.loads((CONTRACTS / "events" / "catalog.v1.json").read_text(encoding="utf-8"))
+    return _registry, _catalog
+
+
+def assert_matches_contract(envelope: dict, key: str | None = None) -> None:
+    registry, catalog = _load()
+    entry = next((t for t in catalog["types"] if t["type"] == envelope.get("type")), None)
+    assert entry, f"tipo fora do catálogo: {envelope.get('type')}"
+    env_validator = Draft202012Validator({"$ref": CONTRACT_BASE + "envelope.v1.schema.json"}, registry=registry)
+    errors = [e.message for e in env_validator.iter_errors(envelope)]
+    assert not errors, f"envelope inválido: {errors}"
+    data_validator = Draft202012Validator({"$ref": CONTRACT_BASE + entry["schema"]}, registry=registry)
+    errors = [e.message for e in data_validator.iter_errors(envelope["data"])]
+    assert not errors, f"{entry['type']}: data inválido: {errors}"
+    assert envelope["subject"] == envelope["data"][entry["subjectField"]]
+    if key is not None:
+        assert key == envelope["subject"], "a chave de partição precisa ser o subject"
+
+
+def ago(seconds: float) -> datetime:
+    """UTC instant truncated to milliseconds: the precision readings are sent and stored with."""
+    at = datetime.now(timezone.utc) - timedelta(seconds=seconds)
+    return at.replace(microsecond=at.microsecond // 1000 * 1000)

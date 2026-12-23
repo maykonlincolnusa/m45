@@ -22,6 +22,17 @@ OWNERS = [
     {"id": "DEP-GAMA", "name": "Farmácia Exemplo Gama (fictícia)", "size": "SMALL"},
 ]
 
+# Real municipalities of the state of Rio de Janeiro, with the official IBGE code.
+# Source: https://servicodados.ibge.gov.br/api/v1/localidades/estados/RJ/municipios
+# (consulted on 2026-12-23). Only the city is real; the order and the customer are not.
+DESTINATION_CITIES = [
+    ("Niterói", 3303302), ("São Gonçalo", 3304904), ("Duque de Caxias", 3301702),
+    ("Nova Iguaçu", 3303500), ("São João de Meriti", 3305109), ("Belford Roxo", 3300456),
+    ("Petrópolis", 3303906), ("Volta Redonda", 3306305), ("Campos dos Goytacazes", 3301009),
+    ("Macaé", 3302403), ("Cabo Frio", 3300704), ("Itaboraí", 3301900),
+    ("Magé", 3302502), ("Teresópolis", 3305802), ("Resende", 3304201),
+]
+
 STORAGE_CONDITIONS = [
     {"code": "REFRIGERATED_2_8", "name": "Refrigerado 2 °C a 8 °C", "minC": 2, "maxC": 8},
     {"code": "AMBIENT_15_30", "name": "Ambiente 15 °C a 30 °C", "minC": 15, "maxC": 30},
@@ -31,26 +42,26 @@ ZONES = [
     {
         "code": "CF-01", "name": "Câmara fria 01", "storageCondition": "REFRIGERATED_2_8",
         "profiles": {
-            "padrao": {"minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 300},
-            "demo": {"minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 30},
+            "padrao": {"minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 300, "noSignalAfterSeconds": 120},
+            "demo": {"minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 30, "noSignalAfterSeconds": 20},
         },
-        "divergenceLimitC": 1.5, "noSignalAfterSeconds": 60, "nominalC": 5.0,
+        "divergenceLimitC": 1.5, "nominalC": 5.0,
     },
     {
         "code": "CF-02", "name": "Câmara fria 02", "storageCondition": "REFRIGERATED_2_8",
         "profiles": {
-            "padrao": {"minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 300},
-            "demo": {"minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 30},
+            "padrao": {"minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 300, "noSignalAfterSeconds": 120},
+            "demo": {"minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 30, "noSignalAfterSeconds": 20},
         },
-        "divergenceLimitC": 1.5, "noSignalAfterSeconds": 60, "nominalC": 4.6,
+        "divergenceLimitC": 1.5, "nominalC": 4.6,
     },
     {
         "code": "SECA", "name": "Área seca", "storageCondition": "AMBIENT_15_30",
         "profiles": {
-            "padrao": {"minC": 15, "maxC": 30, "maxOutOfRangeSeconds": 900},
-            "demo": {"minC": 15, "maxC": 30, "maxOutOfRangeSeconds": 60},
+            "padrao": {"minC": 15, "maxC": 30, "maxOutOfRangeSeconds": 900, "noSignalAfterSeconds": 120},
+            "demo": {"minC": 15, "maxC": 30, "maxOutOfRangeSeconds": 60, "noSignalAfterSeconds": 20},
         },
-        "divergenceLimitC": 2.5, "noSignalAfterSeconds": 60, "nominalC": 23.0,
+        "divergenceLimitC": 2.5, "nominalC": 23.0,
     },
 ]
 
@@ -154,6 +165,7 @@ def build() -> dict:
             "description": "Galpão fictício para a demonstração da TORRE. Nenhum nome corresponde a empresa, marca ou pessoa real.",
             "version": 1,
             "dates": "Deslocamentos em dias relativos ao momento da carga (expiresInDays, manufacturedDaysAgo, calibrationDueInDays).",
+            "publicData": "Cidades de destino são municípios reais do RJ com código do IBGE (servicodados.ibge.gov.br, consulta em 2026-12-23). Pedidos e clientes continuam fictícios.",
             "parameters": "Faixas e tempos das zonas são parâmetros de demonstração, não limites regulatórios.",
         },
         "site": {"code": "RJ-01", "name": "Centro de Distribuição Demonstração Rio (fictício)",
@@ -201,7 +213,10 @@ def build_orders(lots: list[dict], stock: list[dict]) -> list[dict]:
             orders.append({
                 "id": stable_id("order", f"PED-{seq:06d}"),
                 "number": f"PED-{seq:06d}", "ownerId": owner["id"],
-                "destination": f"Destino fictício {seq - 100:02d}",
+                "destination": {
+                    "city": DESTINATION_CITIES[seq - 101][0], "state": "RJ",
+                    "ibgeCode": DESTINATION_CITIES[seq - 101][1],
+                },
                 "dockCode": f"DOCA-0{1 + seq % 3}", "lines": lines,
             })
     return orders

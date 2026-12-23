@@ -3,14 +3,114 @@
 | Etapa | Situação | Data |
 | --- | --- | --- |
 | 0. Verificação e plano | Concluída | 2026-12-23 |
-| 1. Base | Concluída; aguardando teste do usuário | 2026-12-23 |
-| 2. Telemetria | Não iniciada | |
-| 3. Estoque | Não iniciada | |
+| 1. Base | Concluída | 2026-12-23 |
+| 2. Telemetria | Concluída | 2026-12-23 |
+| 3. Estoque | Em andamento | |
 | 4. Pedidos | Não iniciada | |
 | 5. Auditoria e BFF | Não iniciada | |
 | 6. Painel e cena completa | Não iniciada | |
 | 7. Endurecimento e README | Não iniciada | |
-| 8. Azure | Só após "pode preparar a Azure" | |
+| 8. Azure | Planejada; nenhum recurso em nuvem criado | |
+
+## Etapa 2: telemetria e simulador
+
+### Feito
+
+- **Simulador** (`services/simulator`, Python 3.15):
+  - galpão fictício com física simples: câmaras frias que trocam calor com o ambiente e zona seca que acompanha a temperatura externa;
+  - 6 sensores, cada um com a própria credencial MQTT, publicando a cada 2 s com QoS 1;
+  - falhas sob comando: `normal`, `cooling-failure`, `door-open`, `sensor-offline` e `sensor-drift`, por uma API interna protegida por segredo (`scripts/sim.sh`);
+  - temperatura externa real do boletim METAR, com reserva sem internet ([0009](decisoes/0009-dados-publicos-reais.md));
+  - 8 testes da física rodam dentro do build da imagem.
+- **Telemetria** (`services/go/cmd/telemetry`, Go 1.27):
+  - consumo MQTT com sessão persistente e confirmação manual só depois de gravar;
+  - leituras numa hypertable do TimescaleDB, consultas com `time_bucket`;
+  - validação de cada mensagem (identificador do tópico, faixa física, horário), com as recusas gravadas;
+  - excursão, `NO_SIGNAL`, divergência e calibração vencida pelas regras de [0011](decisoes/0011-regras-da-telemetria.md);
+  - outbox transacional para `telemetry.events.v1`, com um único publicador por trava consultiva;
+  - API interna (`/zones`, `/zones/{code}/readings`, `/excursions`, `/stats`) e `/health/live` e `/health/ready`;
+  - 12 testes unitários e de contrato rodam dentro do build da imagem.
+- **Migrações** com o `dbmate` (contêiner `migrate`, roda e sai).
+- **Testes de aceite** (`tests/acceptance`): 8 cenários contra a pilha no ar e o teste de reinício com SIGTERM.
+- **CI**: a subida completa passou a rodar também os testes de aceite, e o Trivy passou a varrer as imagens da telemetria e do simulador.
+- **Decisões**: [0009](decisoes/0009-dados-publicos-reais.md) (dados públicos reais), [0010](decisoes/0010-kafka-sem-compressao.md) (Kafka sem compressão) e [0011](decisoes/0011-regras-da-telemetria.md) (regras da telemetria).
+
+### Problemas encontrados e corrigidos
+
+1. **Eventos ilegíveis para outro cliente Kafka.** O cliente Go comprime com snappy por padrão, e o leitor dos testes não abria as mensagens. A compressão foi desligada, também porque o Event Hubs Standard não aceita lote comprimido ([0010](decisoes/0010-kafka-sem-compressao.md)).
+2. **Horários com microssegundos nos testes** contra valores gravados em milissegundos. Os testes passaram a truncar em milissegundos.
+3. **Teste de reinício reprovado sem perda real.** As leituras do período parado chegaram todas, sem buraco na sequência, mas o início da janela vinha do relógio do Mac, cortado em segundos. Uma leitura recebida 0,07 s antes da parada caiu dentro da janela. A janela passou a vir do relógio do simulador, em milissegundos, que é o mesmo que carimba as leituras.
+4. **Trivy reprovou as duas imagens novas:**
+   - na telemetria, 5 CVEs HIGH em `golang.org/x/net` v0.55.0, dependência indireta do cliente MQTT, resolvidas com a v0.65.0;
+   - no simulador, o `setuptools` antigo que vem dentro do `pip`. O `pip` saiu da imagem final.
+
+   Nas duas imagens, o resultado agora é 0 HIGH/CRITICAL com correção disponível ([0008](decisoes/0008-seguranca-das-imagens.md)).
+5. **Correção de registro:** a Etapa 1 dizia que todos os contêineres usam sistema de arquivos somente leitura. O Redpanda não usa. O ajuste ficou para a Etapa 7.
+
+### Teste: saída real de `scripts/up.sh` seguido de `scripts/test.sh` (2026-12-23 11:52), com as imagens reconstruídas
+
+```text
+[11:52:21] subindo (limites somam até 1664 MiB)
+[11:52:42] TORRE no ar
+[11:52:42] == compose: orçamento de memória e portas
+[11:52:43]    ok: check-compose
+[11:52:43] == protobuf: buf lint
+[11:52:43]    ok: buf lint
+[11:52:43] == imagem de testes
+[11:52:43]    ok: build tests
+[11:52:43] == contratos e seed (pytest -m static)
+====================== 34 passed, 26 deselected in 0.29s =======================
+[11:52:45]    ok: pytest static
+[11:52:45] == tópicos no Redpanda
+   tópicos: audit.actions.v1 dlq.v1 inventory.events.v1 orders.events.v1 telemetry.events.v1
+[11:52:45]    ok: exatamente os 5 tópicos da Fase 1
+   auto_create_topics_enabled: false
+[11:52:45]    ok: criação automática de tópicos desligada
+[11:52:45]    ok: audit.actions.v1: delete (sem compaction) e retenção de 7 dias
+[11:52:45]    ok: dlq.v1: delete (sem compaction) e retenção de 7 dias
+[11:52:45]    ok: inventory.events.v1: delete (sem compaction) e retenção de 7 dias
+[11:52:45]    ok: orders.events.v1: delete (sem compaction) e retenção de 7 dias
+[11:52:45]    ok: telemetry.events.v1: delete (sem compaction) e retenção de 7 dias
+[11:52:45] == infraestrutura (pytest -m infra)
+====================== 17 passed, 43 deselected in 7.15s =======================
+[11:52:53]    ok: pytest infra
+[11:52:53] == aceite (pytest -m acceptance, perfil demo)
+================= 8 passed, 52 deselected in 261.84s (0:04:21) =================
+[12:01:41]    ok: pytest acceptance
+[12:01:41] == telemetria: SIGTERM sem perder leitura
+[12:01:41]    telemetria parada com SIGTERM às 2026-12-23T15:01:41.659+00:00; o simulador continua publicando por 12 s
+======================= 1 passed, 59 deselected in 0.26s =======================
+[12:02:22]    ok: nenhuma leitura perdida com a telemetria parada
+[12:02:22] == arquitetura das imagens em execução (arm64)
+[12:02:23]    ok: sem emulação
+[12:02:23] == consumo de memória (docker stats)
+NAME                MEM USAGE / LIMIT   MEM %
+torre-keycloak-1    520MiB / 640MiB     81.25%
+torre-mosquitto-1   5.16MiB / 32MiB     16.13%
+torre-postgres-1    80.25MiB / 320MiB   25.08%
+torre-redpanda-1    215.7MiB / 448MiB   48.14%
+torre-simulator-1   34.08MiB / 64MiB    53.25%
+torre-telemetry-1   13.39MiB / 64MiB    20.92%
+[12:02:25] TODOS OS TESTES PASSARAM
+test.sh exit=0
+```
+
+Trivy nas imagens novas, com o mesmo comando do CI (`--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`): `torre/telemetry:local trivy exit=0` e `torre/simulator:local trivy exit=0`.
+
+### Memória
+
+Medida com `docker stats` (tabela acima): **869 MiB em uso**. A soma dos limites, com todos os profiles, é de 1792 MiB. A telemetria usa 13 de 64 MiB e o simulador 34 de 64 MiB. O Keycloak (520 de 640 MiB) continua sendo o ponto a vigiar.
+
+### Como testar
+
+1. `scripts/up.sh` e depois `scripts/test.sh`. O resultado esperado é `TODOS OS TESTES PASSARAM`.
+2. `scripts/sim.sh cooling-failure CF-01` e `docker compose logs -f telemetry`. A excursão abre depois de 30 s fora da faixa no perfil `demo`.
+3. `scripts/sim.sh normal`. A excursão encerra depois de 30 s dentro da faixa, e o log diz que isso não libera lote.
+4. `scripts/sim.sh door-open CF-01`: o pico curto não abre excursão.
+
+### Pendências
+
+- Redpanda com sistema de arquivos somente leitura (Etapa 7).
 
 ## Etapa 1: base
 
@@ -19,7 +119,7 @@
 - **`compose.yaml`** com PostgreSQL, Redpanda, criação dos tópicos, Mosquitto, Keycloak e o executor de testes (profile `test`). Em todos os contêineres:
   - limite de memória;
   - nenhum roda como root, com `cap_drop: ALL` e `no-new-privileges`;
-  - sistema de arquivos somente leitura;
+  - sistema de arquivos somente leitura, menos no Redpanda (correção registrada na Etapa 2; ajuste na Etapa 7);
   - rede interna sem saída para a internet. Só o Keycloak publica porta, em `127.0.0.1:8180`.
 - **PostgreSQL** ([0003](decisoes/0003-postgres-servidor-unico.md), [0008](decisoes/0008-seguranca-das-imagens.md)):
   - imagem derivada da `2.24.0-pg18-oss`;
@@ -40,7 +140,7 @@
   - 12 produtos, 40 lotes (2 vencidos; 3 guardados nas duas câmaras) e 15 pedidos.
 - **Scripts:** `gen-env`, `check-compose`, `up`, `down`, `reset` e `test`, todos em bash 3.2. O `up.sh` constrói uma imagem por vez, recusa subir se faltar memória na VM, espera a pilha ficar saudável, trata reinício durante a subida como falha e confere a arquitetura das imagens.
 - **CI** (`.github/workflows/ci.yml`): gitleaks, Trivy (repositório e imagens), testes estáticos, subida completa e testes de infraestrutura. Actions fixadas por SHA e imagens por digest.
-- **Documentação:** rascunho de [ameacas.md](ameacas.md) e decisões [0007](decisoes/0007-posicoes-e-ordem-de-bloqueio.md) e [0008](decisoes/0008-seguranca-das-imagens.md). Prompt de química guardado em [referencias/](referencias/prompt-quimica.md), sem código.
+- **Documentação:** rascunho de [ameacas.md](ameacas.md) e decisões [0007](decisoes/0007-posicoes-e-ordem-de-bloqueio.md) e [0008](decisoes/0008-seguranca-das-imagens.md).
 
 ### Problemas encontrados e corrigidos
 
@@ -125,9 +225,11 @@ Medida com `docker stats` (tabela acima): **714 MiB em uso**. A soma dos limites
 
 ### Pendências
 
-- O CI ainda não rodou no GitHub: não há push nem remoto configurado.
-- Decidir a fonte de dado público real antes da Etapa 2 (plano, seção 10).
-- Ordem das fases futuras: químico antes ou depois de alimentício.
+Resolvidas depois da etapa:
+
+- CI rodando no GitHub a cada push.
+- Fonte de dado público real ([0009](decisoes/0009-dados-publicos-reais.md)).
+- Ordem das fases futuras ([0004](decisoes/0004-escopo-depositante-e-nucleo-neutro.md)).
 
 ## Etapa 0: verificação e plano
 
@@ -137,8 +239,8 @@ Medida com `docker stats` (tabela acima): **714 MiB em uso**. A soma dos limites
 - Versões estáveis atuais consultadas nas fontes oficiais e fixadas ([0001](decisoes/0001-versoes.md)).
 - Orçamento de memória por contêiner ([0002](decisoes/0002-orcamento-de-memoria.md)).
 - Plano, arquitetura e árvore de pastas ([plano-fase-1.md](plano-fase-1.md)).
-- Escopo ajustado com o usuário: uma instalação por empresa (não SaaS), depositante no modelo, núcleo neutro e alimentício como Fase 2 ([0004](decisoes/0004-escopo-depositante-e-nucleo-neutro.md)).
-- `CLAUDE.md` e o script `scripts/check-env.sh`.
+- Escopo: uma instalação por empresa (não SaaS), depositante no modelo e núcleo neutro ([0004](decisoes/0004-escopo-depositante-e-nucleo-neutro.md)).
+- O script `scripts/check-env.sh`.
 
 ### Teste: saída real de `scripts/check-env.sh` (2026-12-23 10:23)
 

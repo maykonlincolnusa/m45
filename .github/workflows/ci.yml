@@ -45,10 +45,10 @@ jobs:
         run: scripts/test.sh --static
 
   stack:
-    name: Subida completa e testes de infraestrutura
+    name: Subida completa, infraestrutura e aceite
     needs: static
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,7 +65,8 @@ jobs:
 
       - name: trivy nas imagens construídas (falha se houver correção disponível não aplicada)
         run: |
-          for img in torre/postgres:18-ts2.24.0-local torre/keycloak:26.8.4-local; do
+          for img in torre/postgres:18-ts2.24.0-local torre/keycloak:26.8.4-local \
+                     torre/telemetry:local torre/simulator:local; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro "$TRIVY_IMAGE" image --quiet \
               --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$img"
           done

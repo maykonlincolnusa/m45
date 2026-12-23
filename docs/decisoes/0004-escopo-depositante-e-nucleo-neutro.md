@@ -1,11 +1,11 @@
 # 0004. Escopo: uma instalação por empresa, depositante no modelo e núcleo neutro
 
 - Data: 2026-12-23 (Etapa 0)
-- Situação: aceita, decidida pelo usuário
+- Situação: aceita
 
 ## Contexto
 
-Depois do prompt original, o usuário acrescentou que a TORRE deve servir tanto para grandes marketplaces e operadores logísticos quanto para empresas menores, e para outros segmentos além de farma: alimentício, químico e elétrico. Ele também esclareceu que **não vai vender como SaaS**: cada empresa recebe o próprio projeto.
+A TORRE deve servir tanto a grandes marketplaces e operadores logísticos quanto a empresas menores, e a outros segmentos além de farma: alimentício, químico e elétrico. O modelo de entrega **não é SaaS**: cada empresa recebe a própria instalação.
 
 ## Decisão
 
@@ -24,11 +24,12 @@ Depois do prompt original, o usuário acrescentou que a TORRE deve servir tanto 
 
    | Fase | Segmento |
    | --- | --- |
-   | 1 | Farma: núcleo do galpão + cadeia fria (agora) |
-   | 2 | Alimentício: reaproveita a cadeia fria |
-   | 3 | Químico |
-   | 4 | E-commerce: marketplaces e varejo online |
-   | 5 | Energia, elétrico e indústria |
+   | 1 | Farma: núcleo do galpão + cadeia fria |
+   | 2 | Produtos químicos |
+   | 3 | E-commerce, frota e planejamento |
+   | 4 | Energia, indústria e segurança de automação, a última |
+
+   Revisão de 2026-12-23: a ordem inicial (2 alimentício, 3 químico, 4 e-commerce, 5 energia) foi substituída pela ordem acima. O alimentício não tem fase própria: usa o núcleo neutro e a cadeia fria da Fase 1 (perfis de zona por configuração).
 
 5. **Nenhum nome real no repositório.** Empresas citadas como público-alvo não aparecem em código, seed, telas ou documentação. Os textos falam em "marketplaces, operadores logísticos e empresas de menor porte". Depositantes, produtos e o galpão do seed são inventados e marcados como fictícios.
 
@@ -37,4 +38,4 @@ Depois do prompt original, o usuário acrescentou que a TORRE deve servir tanto 
 - Custo pequeno na Fase 1: uma coluna e uma regra a mais em estoque e pedidos, e um campo a mais nos eventos.
 - Evita uma migração de dados e de contratos de eventos quando entrarem marketplaces e operadores logísticos.
 - Na Etapa 8, a estimativa da Azure será **por empresa** (um ambiente por cliente).
-- O segmento alimentício passa a ser a Fase 2, e o total de fases do roteiro sobe de 4 para 5.
+- O segmento alimentício é atendido pelo núcleo neutro, sem fase própria, conforme a revisão do roteiro acima.

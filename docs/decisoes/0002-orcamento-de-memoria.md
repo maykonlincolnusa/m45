@@ -39,11 +39,12 @@ O teto de 3072 MiB vale para a **soma de todos os contêineres declarados, com t
 
 ## Medições
 
-| Data | Etapa | keycloak | redpanda | postgres | mosquitto | Total em uso | Soma dos limites (todos os profiles) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-23 | 1 | 497 MiB | 111 MiB | 103 MiB | 3 MiB | 714 MiB | 1632 MiB |
+| Data | Etapa | Total em uso | Soma dos limites (todos os profiles) | Por contêiner (`docker stats`, MiB) |
+| --- | --- | --- | --- | --- |
+| 2026-12-23 | 1 | 714 MiB | 1632 MiB | keycloak 497, redpanda 111, postgres 103, mosquitto 3 |
+| 2026-12-23 | 2 | 869 MiB | 1792 MiB | keycloak 520, redpanda 216, postgres 80, simulator 34, telemetry 13, mosquitto 5 |
 
 ## Consequências
 
-- A margem é pequena: qualquer serviço que crescer exige cortar outro ou rever o orçamento com você.
+- A margem é pequena: qualquer serviço que crescer exige cortar outro ou rever o orçamento.
 - A tabela é atualizada com o consumo real medido ao fim de cada etapa (ver `docs/PROGRESSO.md`).

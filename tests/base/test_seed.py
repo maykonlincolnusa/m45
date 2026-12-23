@@ -34,8 +34,18 @@ def test_everything_is_marked_fictitious(seed):
     assert "fictício" in seed["site"]["name"]
     for owner in seed["owners"]:
         assert "fictíci" in owner["name"], owner["name"]
+    assert "IBGE" in seed["meta"]["publicData"]
+
+
+def test_destinations_are_real_municipalities_with_ibge_code(seed):
+    cities = set()
     for order in seed["orders"]:
-        assert "fictício" in order["destination"]
+        dest = order["destination"]
+        assert dest["state"] == "RJ"
+        # IBGE municipality codes for RJ are 7 digits starting with 33.
+        assert 3300000 < dest["ibgeCode"] < 3400000, dest
+        cities.add(dest["city"])
+    assert len(cities) == len(seed["orders"])
 
 
 def test_owners_have_different_sizes(seed):
@@ -45,8 +55,11 @@ def test_owners_have_different_sizes(seed):
 def test_cold_zone_profiles_follow_the_demo_parameters(seed):
     for zone in seed["zones"]:
         if zone["code"].startswith("CF-"):
-            assert zone["profiles"]["padrao"] == {"minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 300}
-            assert zone["profiles"]["demo"] == {"minC": 2, "maxC": 8, "maxOutOfRangeSeconds": 30}
+            padrao, demo = zone["profiles"]["padrao"], zone["profiles"]["demo"]
+            assert (padrao["minC"], padrao["maxC"], padrao["maxOutOfRangeSeconds"]) == (2, 8, 300)
+            assert (demo["minC"], demo["maxC"], demo["maxOutOfRangeSeconds"]) == (2, 8, 30)
+        for profile in zone["profiles"].values():
+            assert profile["noSignalAfterSeconds"] > 0
 
 
 def test_identifiers_match_the_event_contracts(seed):

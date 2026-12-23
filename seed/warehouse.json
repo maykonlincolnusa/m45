@@ -3,6 +3,7 @@
     "description": "Galpão fictício para a demonstração da TORRE. Nenhum nome corresponde a empresa, marca ou pessoa real.",
     "version": 1,
     "dates": "Deslocamentos em dias relativos ao momento da carga (expiresInDays, manufacturedDaysAgo, calibrationDueInDays).",
+    "publicData": "Cidades de destino são municípios reais do RJ com código do IBGE (servicodados.ibge.gov.br, consulta em 2026-12-23). Pedidos e clientes continuam fictícios.",
     "parameters": "Faixas e tempos das zonas são parâmetros de demonstração, não limites regulatórios."
   },
   "site": {
@@ -52,16 +53,17 @@
         "padrao": {
           "minC": 2,
           "maxC": 8,
-          "maxOutOfRangeSeconds": 300
+          "maxOutOfRangeSeconds": 300,
+          "noSignalAfterSeconds": 120
         },
         "demo": {
           "minC": 2,
           "maxC": 8,
-          "maxOutOfRangeSeconds": 30
+          "maxOutOfRangeSeconds": 30,
+          "noSignalAfterSeconds": 20
         }
       },
       "divergenceLimitC": 1.5,
-      "noSignalAfterSeconds": 60,
       "nominalC": 5.0
     },
     {
@@ -72,16 +74,17 @@
         "padrao": {
           "minC": 2,
           "maxC": 8,
-          "maxOutOfRangeSeconds": 300
+          "maxOutOfRangeSeconds": 300,
+          "noSignalAfterSeconds": 120
         },
         "demo": {
           "minC": 2,
           "maxC": 8,
-          "maxOutOfRangeSeconds": 30
+          "maxOutOfRangeSeconds": 30,
+          "noSignalAfterSeconds": 20
         }
       },
       "divergenceLimitC": 1.5,
-      "noSignalAfterSeconds": 60,
       "nominalC": 4.6
     },
     {
@@ -92,16 +95,17 @@
         "padrao": {
           "minC": 15,
           "maxC": 30,
-          "maxOutOfRangeSeconds": 900
+          "maxOutOfRangeSeconds": 900,
+          "noSignalAfterSeconds": 120
         },
         "demo": {
           "minC": 15,
           "maxC": 30,
-          "maxOutOfRangeSeconds": 60
+          "maxOutOfRangeSeconds": 60,
+          "noSignalAfterSeconds": 20
         }
       },
       "divergenceLimitC": 2.5,
-      "noSignalAfterSeconds": 60,
       "nominalC": 23.0
     }
   ],
@@ -1007,7 +1011,11 @@
       "id": "2acbe5b5-dda6-5e61-8b6b-8215e36cb9cc",
       "number": "PED-000101",
       "ownerId": "DEP-ALFA",
-      "destination": "Destino fictício 01",
+      "destination": {
+        "city": "Niterói",
+        "state": "RJ",
+        "ibgeCode": 3303302
+      },
       "dockCode": "DOCA-03",
       "lines": [
         {
@@ -1020,7 +1028,11 @@
       "id": "229e1f5a-1f2e-5e2f-81e3-7fca2d3a7c28",
       "number": "PED-000102",
       "ownerId": "DEP-ALFA",
-      "destination": "Destino fictício 02",
+      "destination": {
+        "city": "São Gonçalo",
+        "state": "RJ",
+        "ibgeCode": 3304904
+      },
       "dockCode": "DOCA-01",
       "lines": [
         {
@@ -1037,7 +1049,11 @@
       "id": "8a262411-3e5f-5681-8935-56df66038149",
       "number": "PED-000103",
       "ownerId": "DEP-ALFA",
-      "destination": "Destino fictício 03",
+      "destination": {
+        "city": "Duque de Caxias",
+        "state": "RJ",
+        "ibgeCode": 3301702
+      },
       "dockCode": "DOCA-02",
       "lines": [
         {
@@ -1058,7 +1074,11 @@
       "id": "8d07cdd8-c3c9-514c-b3fe-7658e19c965a",
       "number": "PED-000104",
       "ownerId": "DEP-ALFA",
-      "destination": "Destino fictício 04",
+      "destination": {
+        "city": "Nova Iguaçu",
+        "state": "RJ",
+        "ibgeCode": 3303500
+      },
       "dockCode": "DOCA-03",
       "lines": [
         {
@@ -1071,7 +1091,11 @@
       "id": "4dc84da2-1590-5651-a998-9ab3dd600b38",
       "number": "PED-000105",
       "ownerId": "DEP-ALFA",
-      "destination": "Destino fictício 05",
+      "destination": {
+        "city": "São João de Meriti",
+        "state": "RJ",
+        "ibgeCode": 3305109
+      },
       "dockCode": "DOCA-01",
       "lines": [
         {
@@ -1088,7 +1112,11 @@
       "id": "c00e7141-436e-5b97-91cf-14cdd4e03376",
       "number": "PED-000106",
       "ownerId": "DEP-BETA",
-      "destination": "Destino fictício 06",
+      "destination": {
+        "city": "Belford Roxo",
+        "state": "RJ",
+        "ibgeCode": 3300456
+      },
       "dockCode": "DOCA-02",
       "lines": [
         {
@@ -1101,7 +1129,11 @@
       "id": "00b6a020-0ce7-55ea-9625-0732098ab1e7",
       "number": "PED-000107",
       "ownerId": "DEP-BETA",
-      "destination": "Destino fictício 07",
+      "destination": {
+        "city": "Petrópolis",
+        "state": "RJ",
+        "ibgeCode": 3303906
+      },
       "dockCode": "DOCA-03",
       "lines": [
         {
@@ -1118,7 +1150,11 @@
       "id": "6db02165-9bc9-58a0-86e6-79230703f78e",
       "number": "PED-000108",
       "ownerId": "DEP-BETA",
-      "destination": "Destino fictício 08",
+      "destination": {
+        "city": "Volta Redonda",
+        "state": "RJ",
+        "ibgeCode": 3306305
+      },
       "dockCode": "DOCA-01",
       "lines": [
         {
@@ -1139,7 +1175,11 @@
       "id": "b4a302ac-e498-5bef-8afb-efde6108ef33",
       "number": "PED-000109",
       "ownerId": "DEP-BETA",
-      "destination": "Destino fictício 09",
+      "destination": {
+        "city": "Campos dos Goytacazes",
+        "state": "RJ",
+        "ibgeCode": 3301009
+      },
       "dockCode": "DOCA-02",
       "lines": [
         {
@@ -1152,7 +1192,11 @@
       "id": "e3ecd6d5-3e2f-553a-ba7d-4115665c1810",
       "number": "PED-000110",
       "ownerId": "DEP-BETA",
-      "destination": "Destino fictício 10",
+      "destination": {
+        "city": "Macaé",
+        "state": "RJ",
+        "ibgeCode": 3302403
+      },
       "dockCode": "DOCA-03",
       "lines": [
         {
@@ -1169,7 +1213,11 @@
       "id": "61d2f8f4-a86d-5a74-a23d-bbf3ca4eb73b",
       "number": "PED-000111",
       "ownerId": "DEP-GAMA",
-      "destination": "Destino fictício 11",
+      "destination": {
+        "city": "Cabo Frio",
+        "state": "RJ",
+        "ibgeCode": 3300704
+      },
       "dockCode": "DOCA-01",
       "lines": [
         {
@@ -1182,7 +1230,11 @@
       "id": "bd7cde43-58fc-5ad5-a5af-465d3139e7a7",
       "number": "PED-000112",
       "ownerId": "DEP-GAMA",
-      "destination": "Destino fictício 12",
+      "destination": {
+        "city": "Itaboraí",
+        "state": "RJ",
+        "ibgeCode": 3301900
+      },
       "dockCode": "DOCA-02",
       "lines": [
         {
@@ -1199,7 +1251,11 @@
       "id": "b058e084-1713-5f07-ba5e-de3e11135b30",
       "number": "PED-000113",
       "ownerId": "DEP-GAMA",
-      "destination": "Destino fictício 13",
+      "destination": {
+        "city": "Magé",
+        "state": "RJ",
+        "ibgeCode": 3302502
+      },
       "dockCode": "DOCA-03",
       "lines": [
         {
@@ -1220,7 +1276,11 @@
       "id": "95f15e6b-3eba-53cc-996b-63cbd227f299",
       "number": "PED-000114",
       "ownerId": "DEP-GAMA",
-      "destination": "Destino fictício 14",
+      "destination": {
+        "city": "Teresópolis",
+        "state": "RJ",
+        "ibgeCode": 3305802
+      },
       "dockCode": "DOCA-01",
       "lines": [
         {
@@ -1233,7 +1293,11 @@
       "id": "a07a04d8-0339-59d0-b928-18a449d9faf1",
       "number": "PED-000115",
       "ownerId": "DEP-GAMA",
-      "destination": "Destino fictício 15",
+      "destination": {
+        "city": "Resende",
+        "state": "RJ",
+        "ibgeCode": 3304201
+      },
       "dockCode": "DOCA-02",
       "lines": [
         {

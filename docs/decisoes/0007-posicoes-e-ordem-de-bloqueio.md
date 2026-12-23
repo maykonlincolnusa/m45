@@ -5,7 +5,7 @@
 
 ## Contexto
 
-O prompt de química ([referência](../referencias/prompt-quimica.md)) vai precisar saber o que é "posição vizinha" e "posição acima". Também vai exigir que o estoque bloqueie várias linhas na mesma transação sem travar em impasse. As duas coisas são neutras de segmento e custam pouco na Fase 1. Já retroceder depois exigiria migrar o endereçamento.
+A Fase 2 (produtos químicos) vai precisar saber o que é "posição vizinha" e "posição acima". Também vai exigir que o estoque bloqueie várias linhas na mesma transação sem travar em impasse. As duas coisas são neutras de segmento e custam pouco na Fase 1. Já retroceder depois exigiria migrar o endereçamento.
 
 ## Decisão
 

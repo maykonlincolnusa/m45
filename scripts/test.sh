@@ -56,6 +56,27 @@ if [ "$static_only" -eq 0 ]; then
   step "infraestrutura (pytest -m infra)"
   compose --profile test run --rm --no-deps tests -m infra; ok_or_fail $? "pytest infra"
 
+  step "aceite (pytest -m acceptance, perfil demo)"
+  compose --profile test run --rm --no-deps tests -m acceptance; ok_or_fail $? "pytest acceptance"
+
+  sim_clock() {
+    compose exec -T simulator python -I -c \
+      'from datetime import datetime, timezone; print(datetime.now(timezone.utc).isoformat(timespec="milliseconds"))'
+  }
+  step "telemetria: SIGTERM sem perder leitura"
+  compose stop -t 15 telemetry >/dev/null 2>&1
+  # The window starts after the stop returns: everything published from here on was not received.
+  # Instants come from the simulator, the clock that stamps sensor_time (the host clock differs
+  # from the Docker VM by fractions of a second), with milliseconds.
+  down_from="$(sim_clock)"
+  log "   telemetria parada com SIGTERM às ${down_from}; o simulador continua publicando por 12 s"
+  sleep 12
+  down_to="$(sim_clock)"
+  compose start telemetry >/dev/null 2>&1
+  wait_for_stack 120 && sleep 8
+  compose --profile test run --rm --no-deps -e DOWN_FROM="$down_from" -e DOWN_TO="$down_to" tests -m restart
+  ok_or_fail $? "nenhuma leitura perdida com a telemetria parada"
+
   step "arquitetura das imagens em execução ($(docker_arch))"
   check_running_arch; ok_or_fail $? "sem emulação"
 

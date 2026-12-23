@@ -1,4 +1,4 @@
-# Modelo de ameaças (rascunho da Etapa 1)
+# Modelo de ameaças (rascunho, atualizado na Etapa 2)
 
 Demonstração técnica com dados simulados. Este documento cresce a cada etapa e fica completo na Etapa 7. "Já existe" quer dizer que foi implementado **e** tem teste automatizado.
 
@@ -17,8 +17,11 @@ Alguém publica leituras se passando por um sensor, para esconder uma excursão 
 | --- | --- |
 | MQTT sem acesso anônimo | Já existe (`test_mqtt_anonymous_access_is_refused`) |
 | Uma credencial por sensor; a ACL só deixa cada sensor publicar no próprio tópico | Já existe (`test_sensor_can_publish_only_to_its_own_topic`) |
-| A zona vem do cadastro do sensor no serviço de telemetria, nunca do tópico ou do conteúdo | Etapa 2 |
-| Dois sensores por zona, com alerta de divergência | Etapa 2 |
+| A zona vem do cadastro do sensor no serviço de telemetria, nunca do tópico ou do conteúdo | Já existe (`Ingest.Parse`) |
+| O `sensorId` do conteúdo precisa ser o do tópico; conteúdo inválido é recusado e gravado em `rejected_readings` | Já existe (`test_forged_payload_is_rejected_and_recorded`, `TestParseValidatesEveryField`) |
+| Horário do sensor adiantado mais de 60 s ou com mais de 24 h é recusado | Já existe (`TestParseValidatesEveryField`) |
+| Regra conservadora: um sensor fora da faixa já conta como zona fora; a zona só volta quando os dois estão dentro | Já existe (`TestOneSensorOutKeepsZoneOut`) |
+| Dois sensores por zona, com alerta de divergência | Já existe (`test_sensor_drift_raises_a_divergence_alert`) |
 | MQTT nunca exposto fora da rede interna (aqui e na Azure) | Já existe (rede `backend` interna; `check-compose.sh`) |
 
 **Limite:** quem obtiver a senha de um sensor consegue falsificar aquele sensor. A divergência com o segundo sensor da zona é a defesa que sobra.
@@ -30,7 +33,9 @@ Reentrega do Kafka, reenvio do sensor ou replay malicioso duplicam efeitos.
 | Defesa | Situação |
 | --- | --- |
 | Consumidores idempotentes, com tabela de eventos processados | Etapas 2 a 5 (teste de aceite 4) |
-| Leituras ordenadas pelo horário do sensor, com o horário de chegada guardado | Etapa 2 |
+| Leituras ordenadas pelo horário do sensor, com o horário de chegada guardado | Já existe (`test_late_and_out_of_order_readings_keep_sensor_time_and_arrival_time`) |
+| Leitura duplicada (mesmo sensor e horário) gravada uma vez | Já existe (`test_duplicate_reading_is_stored_once`) |
+| Telemetria parada com SIGTERM: o broker guarda o que não foi confirmado e reentrega | Já existe (`test_no_reading_is_lost_while_telemetry_was_stopped`) |
 | Chamadas gRPC com chave de idempotência | Etapa 4 (contrato já define `idempotency_key`) |
 | Chave de partição por zona ou pedido, preservando a ordem | Contrato pronto (subject = chave) |
 
@@ -67,5 +72,20 @@ Um operador tenta liberar a quarentena, ou alguém com acesso ao banco altera o 
 | Versões exatas; imagens fixadas por digest | Já existe |
 | Actions do GitHub fixadas por SHA; gitleaks e Trivy como imagens fixadas por digest | Já existe |
 | Trivy no repositório e nas imagens construídas | Já existe ([decisão 0008](decisoes/0008-seguranca-das-imagens.md)) |
-| Contêineres sem root, sem capacidades, `no-new-privileges`, sistema de arquivos somente leitura | Já existe nos 4 serviços de infraestrutura |
+| Contêineres sem root, sem capacidades, `no-new-privileges`, sistema de arquivos somente leitura | Já existe em todos os contêineres, menos o somente leitura do Redpanda (Etapa 7) |
 | Cliente de teste com *password grant* só no realm de demonstração | Aceito para a demonstração; não existe fora dela |
+
+## 6. Dado externo (temperatura pública)
+
+O simulador lê a temperatura externa de um boletim meteorológico público ([decisão 0009](decisoes/0009-dados-publicos-reais.md)).
+
+| Defesa | Situação |
+| --- | --- |
+| A resposta é tratada como dado não confiável: formato conferido e faixa plausível (-10 °C a 50 °C) | Já existe (`test_rejects_untrusted_shapes`) |
+| Só o simulador tem saída para a internet (rede `egress`); os serviços de negócio não têm | Já existe (compose) |
+| Sem resposta, vale o último valor ou 27 °C marcado como "reserva"; nada para | Já existe |
+| O dado externo só muda a física simulada, nunca uma regra de negócio | Já existe |
+
+## 7. APIs internas
+
+As APIs de `telemetry` e do simulador não têm autenticação de usuário: ficam só na rede interna `backend`, e o BFF é o único cliente previsto (Etapa 5). O controle do simulador exige um segredo próprio (`SIMULATOR_CONTROL_SECRET`), comparado em tempo constante. Na Azure, as APIs internas ficam sem entrada pública.

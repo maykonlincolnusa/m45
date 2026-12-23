@@ -53,6 +53,17 @@ A regra do projeto é consultar a versão estável atual de cada dependência e 
 - **Teste de carga MQTT.** A extensão `xk6-mqtt` não sai desde 2025-10 e a compatibilidade com o k6 2.x não foi verificada. Na Etapa 7 eu testo; se não funcionar, a carga sai de um gerador em Go com o mesmo cliente MQTT.
 - **GitHub Actions fixadas por SHA do commit.** Em março de 2026 as tags das actions do Trivy foram sequestradas (GHSA-69fq-xp46-6x23). Por isso, toda action no CI é referenciada por SHA completo, nunca por tag.
 
+### Atualizações na Etapa 2
+
+| Item | Versão fixada | Observação |
+| --- | --- | --- |
+| Build Go | `golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa` | |
+| Execução Go | `gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5` | |
+| Python | `python:3.15.3-slim-trixie@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f` | |
+| dbmate | `ghcr.io/amacneil/dbmate:2.39.0@sha256:cf738768465232029c7f74bf0512f8e7d3a50e074ee59dcdc36843b5916b46a4` | |
+| `golang.org/x/net` (indireta) | v0.65.0 | Subiu de v0.55.0 por 5 CVEs HIGH ([0008](0008-seguranca-das-imagens.md)) |
+| `kafka-python` (testes de aceite) | 3.0.13 | Python puro, Apache-2.0; lê os eventos do barramento nos testes |
+
 ## Consequências
 
 - As versões de patch podem andar entre hoje e a etapa que usa cada dependência. Ao introduzir uma dependência, a versão é conferida de novo e qualquer mudança é anotada aqui.

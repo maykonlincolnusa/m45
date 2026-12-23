@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir --only-binary=:all: -r /tmp/requirements.txt \
 WORKDIR /work
 COPY pytest.ini /work/pytest.ini
 COPY base /work/base
+COPY acceptance /work/acceptance
 USER 10001
 ENTRYPOINT ["python", "-m", "pytest", "-p", "no:cacheprovider"]
 CMD ["-m", "static"]

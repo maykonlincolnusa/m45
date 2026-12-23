@@ -5,7 +5,7 @@
 
 ## Contexto
 
-A especificação pede um servidor PostgreSQL com um banco e um usuário por serviço, e o TimescaleDB (`-oss`) só no banco de telemetria. Rodar dois servidores (um PG puro e um com TimescaleDB) custaria uns 150 MiB a mais.
+O projeto pede um servidor PostgreSQL com um banco e um usuário por serviço, e o TimescaleDB (`-oss`) só no banco de telemetria. Rodar dois servidores (um PG puro e um com TimescaleDB) custaria uns 150 MiB a mais.
 
 ## Decisão
 

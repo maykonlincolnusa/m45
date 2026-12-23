@@ -1,0 +1,317 @@
+# TORRE
+
+**Torre de controle para galpões logísticos.** Temperatura das zonas, estoque por lote e pedidos no mesmo fluxo de eventos. Quando uma câmara fria sai da faixa, a TORRE coloca em quarentena os lotes afetados antes que eles sejam expedidos. Cada decisão fica numa trilha de auditoria à prova de adulteração.
+
+[![ci](https://github.com/maykonlincolnusa/m45/actions/workflows/ci.yml/badge.svg)](https://github.com/maykonlincolnusa/m45/actions/workflows/ci.yml)
+
+> **Demonstração técnica com dados simulados.** O galpão, os sensores, os produtos e os pedidos são fictícios, e o painel avisa isso. Nenhum nome corresponde a empresa, marca ou pessoa real. O projeto não está em uso por nenhuma empresa e não tem certificação regulatória. As faixas e os tempos das zonas são parâmetros de demonstração, não limites regulatórios.
+
+## Sumário
+
+- [O problema](#o-problema)
+- [A cena demonstrada](#a-cena-demonstrada)
+- [Situação atual](#situação-atual)
+- [Arquitetura](#arquitetura)
+- [Como rodar](#como-rodar)
+- [Testes](#testes)
+- [Medições](#medições)
+- [Segurança](#segurança)
+- [Dados públicos reais](#dados-públicos-reais)
+- [Estrutura do repositório](#estrutura-do-repositório)
+- [Documentação](#documentação)
+- [Roteiro](#roteiro)
+
+## O problema
+
+Na armazenagem refrigerada, um produto que passa tempo demais fora da faixa de temperatura pode ficar comprometido. Em muitos galpões, porém, o alarme de temperatura e o sistema de estoque não se falam. O alarme toca, mas o lote continua disponível para separação até alguém bloqueá-lo à mão. Nesse intervalo, o produto pode ser expedido.
+
+A TORRE liga as duas pontas. A leitura do sensor vira excursão, a excursão vira quarentena, e a quarentena bloqueia o pedido. Tudo acontece sem passo manual no meio, com rastreabilidade de ponta a ponta. Só a liberação do lote é humana: a equipe da qualidade decide, com justificativa, e a decisão fica registrada.
+
+## A cena demonstrada
+
+1. A câmara fria **CF-01** começa a esquentar.
+2. A telemetria abre uma **excursão** quando a zona passa do tempo configurado fora da faixa. Um pico curto, como uma porta aberta, não abre excursão.
+3. O estoque coloca em **quarentena** todo o saldo da zona, de qualquer depositante.
+4. Os **pedidos** que usam esses lotes ficam bloqueados. Nenhuma unidade bloqueada é expedida, e o saldo nunca fica negativo.
+5. O gestor acompanha tudo **ao vivo** no painel.
+6. A **qualidade** libera ou rejeita cada lote, sempre com justificativa. O fim da excursão, sozinho, não libera nada.
+7. A **trilha de auditoria** é encadeada por hash: alterar um registro antigo é detectado, e o registro adulterado é apontado.
+
+Um único `correlationid`, criado na abertura da excursão, acompanha todos os eventos da cena.
+
+## Situação atual
+
+A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada etapa termina com os testes passando, o resultado registrado em [docs/PROGRESSO.md](docs/PROGRESSO.md) e o CI verde.
+
+| Etapa | Conteúdo | Situação |
+| --- | --- | --- |
+| 0 | Verificação do ambiente e plano | Concluída |
+| 1 | Base: PostgreSQL, Redpanda, Mosquitto, Keycloak, contratos de eventos, seed, scripts e CI | Concluída |
+| 2 | Telemetria (Go) e simulador de sensores (Python) | Concluída |
+| 3 | Estoque (.NET): lotes, saldos, quarentena e baixa por gRPC | Em construção |
+| 4 | Pedidos (.NET): reserva FEFO, separação e expedição | Planejada |
+| 5 | Auditoria encadeada (Go) e BFF (Fastify) | Planejada |
+| 6 | Painel (Next.js) e roteiro da cena completa | Planejada |
+| 7 | Endurecimento, teste de carga e documentação final | Planejada |
+| 8 | Implantação na Azure | Planejada; nenhum recurso em nuvem foi criado |
+
+**O que já funciona:**
+- os sensores simulados publicam por MQTT;
+- a telemetria grava as leituras e abre e encerra excursões;
+- a telemetria detecta sensor sem sinal e divergência entre sensores;
+- os eventos são publicados no barramento com contrato validado.
+
+O painel ainda não existe. Por enquanto, a cena é acompanhada pelos testes e pelos logs (veja [Como rodar](#como-rodar)).
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+  SIM["simulator<br/>Python"] -- MQTT --> MQ[(Mosquitto)]
+  MQ --> TEL["telemetry<br/>Go"]
+  TEL -- telemetry.events.v1 --> K[(Redpanda)]
+  K --> INV["inventory<br/>.NET"]
+  INV -- inventory.events.v1 --> K
+  K --> ORD["orders<br/>.NET"]
+  ORD -- "gRPC: confirmar saída" --> INV
+  ORD -- orders.events.v1 --> K
+  K --> AUD["audit<br/>Go"]
+  K --> BFF["bff<br/>Fastify"]
+  BFF -- audit.actions.v1 --> K
+  BFF -- SSE --> WEB["web<br/>Next.js"]
+  WEB -. OIDC .-> KC[Keycloak]
+  BFF -. valida token .-> KC
+  classDef planejado stroke-dasharray: 5 5
+  class INV,ORD,AUD,BFF,WEB planejado
+```
+
+<sub>Contorno tracejado: ainda não está no ar.</sub>
+
+| Serviço | Pilha | Responsabilidade | Situação |
+| --- | --- | --- | --- |
+| `simulator` | Python 3.15 | Galpão fictício: física das câmaras, 6 sensores e falhas sob comando | No ar |
+| `telemetry` | Go 1.27 | Leituras (hypertable TimescaleDB), excursões, `NO_SIGNAL`, divergência, calibração vencida | No ar |
+| `inventory` | C# / .NET 10 | Produtos, lotes, posições, movimentações, quarentena; servidor gRPC de baixa | Em construção |
+| `orders` | C# / .NET 10 | Pedidos, reserva FEFO, separação, expedição, docas | Planejado |
+| `audit` | Go 1.27 | Trilha encadeada por SHA-256 e `GET /verify` | Planejado |
+| `bff` | TypeScript / Fastify | API do painel, OIDC, perfis de acesso, SSE | Planejado |
+| `web` | Next.js | Painel com 7 telas | Planejado |
+
+**Infraestrutura:**
+- PostgreSQL 18 com TimescaleDB 2.24.0 (`-oss`). Há um banco e dois papéis por serviço, e o TimescaleDB só no banco da telemetria.
+- Redpanda v26.3.2 como barramento compatível com Kafka, com 5 tópicos fixos.
+- Mosquitto 2.1.4 com credencial por sensor.
+- Keycloak 26.8.4 com os perfis `operator`, `quality` e `manager`.
+
+### Princípios de projeto
+
+- **Eventos com contrato.** Envelope CloudEvents 1.0, um JSON Schema por tipo de evento em [contracts/events](contracts/events) e gRPC em [contracts/proto](contracts/proto). Os testes de contrato rodam no build de cada serviço.
+- **Outbox transacional.** O evento é gravado na mesma transação da mudança no banco: não existe evento sem mudança nem mudança sem evento. Um único publicador por serviço, garantido por trava consultiva no PostgreSQL.
+- **Consumo idempotente.** Mensagem repetida produz um único efeito. Mensagem inválida vai para a fila de mensagens mortas (`dlq.v1`), sem travar o consumo.
+- **Regra conservadora na telemetria:**
+  - qualquer sensor com leitura recente fora da faixa coloca a zona fora da faixa;
+  - a excursão só abre depois do tempo configurado no perfil da zona;
+  - sensor calado vira `NO_SIGNAL`, nunca "normal";
+  - o fim da excursão não libera lote.
+- **Leituras do mundo real.** A telemetria trata leituras duplicadas, atrasadas e fora de ordem pelo horário do sensor. Também recusa e registra mensagem forjada, malformada ou com horário implausível.
+- **Desligamento sem perda.** Sessão MQTT persistente e confirmação manual da mensagem só depois de gravá-la. Com SIGTERM, o broker guarda o que chegar e entrega na volta. Isso é testado a cada execução.
+- **Estoque à prova de corrida:**
+  - o razão de movimentações só aceita inserção;
+  - o saldo é mantido por gatilho, com restrição que impede valor negativo;
+  - quarentena e expedição travam as linhas sempre na mesma ordem, para não haver impasse.
+- **Configuração por ambiente.** Toda configuração vem de variáveis de ambiente, com `/health/live` e `/health/ready` em cada serviço. É o mesmo formato que a implantação em nuvem vai usar.
+- **Uma instalação por empresa.** Não é SaaS: cada empresa recebe o próprio ambiente, com banco, barramento e identidade separados. O modelo de dados já separa o estoque por **depositante** (dono da mercadoria), para servir a marketplaces, operadores logísticos e empresas de menor porte.
+
+## Como rodar
+
+**Requisitos:** Docker, Git e bash. Nada mais é instalado na máquina: build e testes rodam em contêineres.
+
+- **Memória:** reserve 4 GB para o Docker. No Docker Desktop, isso fica em *Settings → Resources*.
+- **Testado em:**
+  - macOS em Apple Silicon (arm64), localmente;
+  - Linux amd64, no CI, a cada push.
+- **Windows:** não testado.
+
+```bash
+git clone https://github.com/maykonlincolnusa/m45.git torre
+cd torre
+scripts/check-env.sh   # confere Docker, memória da VM, disco e portas livres
+scripts/up.sh          # gera o .env com segredos aleatórios, constrói uma imagem por vez e sobe
+scripts/test.sh        # todos os testes, dentro de contêineres
+```
+
+### Provocar uma excursão
+
+O `.env` gerado usa o perfil `demo`: a câmara fria precisa ficar 30 s fora de 2–8 °C para abrir excursão. No perfil `padrao`, são 5 minutos.
+
+```bash
+scripts/sim.sh status                    # zonas, sensores e a temperatura externa real usada na física
+scripts/sim.sh cooling-failure CF-01     # a refrigeração da CF-01 falha e a câmara esquenta
+docker compose logs -f telemetry         # depois de 30 s fora da faixa: "excursão aberta"
+scripts/sim.sh normal                    # a câmara volta à faixa; após 30 s, "excursão encerrada (não libera lote)"
+```
+
+Outras falhas do simulador:
+
+| Comando | O que acontece |
+| --- | --- |
+| `scripts/sim.sh door-open CF-01` | Pico curto de temperatura: não abre excursão |
+| `scripts/sim.sh sensor-offline cf01-s2` | O sensor para de publicar e vira `NO_SIGNAL` |
+| `scripts/sim.sh sensor-drift cf02-s1` | O sensor deriva e a divergência entre os dois sensores da zona é sinalizada |
+
+### Acesso e parada
+
+- Keycloak em <http://localhost:8180>.
+  - Usuários de demonstração: `operador.demo`, `qualidade.demo` e `gestor.demo`.
+  - As senhas são geradas no `.env`, nas variáveis `DEMO_*_PASSWORD`.
+- `scripts/down.sh` para a TORRE e mantém os dados.
+- `scripts/reset.sh` apaga contêineres, volumes e imagens locais da TORRE e sobe do zero. Ele pede confirmação e não mexe em nada fora do projeto.
+
+## Testes
+
+Tudo roda em contêiner, com o mesmo comando local e no CI:
+
+| Grupo | O que cobre |
+| --- | --- |
+| Estáticos | Orçamento de memória e portas do compose, `buf lint`, contratos de eventos com exemplos, regras do seed |
+| Infraestrutura | Isolamento entre bancos e permissões, TimescaleDB só na telemetria, MQTT sem acesso anônimo e com ACL por sensor, emissor OIDC e perfis do Keycloak |
+| Unitários | Rodam dentro do build de cada imagem. Exemplos: regra de excursão em Go, física do simulador em Python. Se falharem, a imagem não é gerada |
+| Aceite | Cenários de ponta a ponta contra a pilha no ar |
+| Reinício | Para a telemetria com SIGTERM enquanto os sensores publicam, religa e confere que nenhuma leitura se perdeu |
+
+### Critérios de aceite da Fase 1
+
+| # | Critério | Situação |
+| --- | --- | --- |
+| 1 | Cena completa de ponta a ponta | Etapa 6 |
+| 2 | Pico curto não abre excursão | Automatizado, passando |
+| 3 | Sensor desligado vira `NO_SIGNAL`, nunca "normal" | Automatizado, passando |
+| 4 | A mesma mensagem 3 vezes gera um único efeito | Na telemetria, passando; no estoque e nos pedidos, Etapas 3 e 4 |
+| 5 | Quarentena e expedição simultâneas, 100 vezes: nunca expede bloqueado, nunca fica negativo | Etapa 4 |
+| 6 | O fim da excursão não libera lote | Etapa 3 |
+| 7 | Perfil `operator` recebe 403 ao tentar liberar | Etapas 3 e 5 |
+| 8 | Liberação sem justificativa é recusada | Etapa 3 |
+| 9 | Estoque parado durante a excursão aplica a quarentena na volta, sem perda | Etapa 3 |
+| 10 | Registro de auditoria alterado é detectado no registro exato | Etapa 5 |
+| 11 | Lote de outra zona continua disponível | Etapa 3 |
+| 12 | Subida do zero num clone novo | Etapa 7 (prévia já feita na Etapa 1) |
+
+Além desses, a telemetria já tem testes de aceite para:
+- abertura e encerramento da excursão por falha de refrigeração;
+- divergência entre sensores, que é ativada e depois limpa;
+- leitura isolada fora da faixa, que não abre excursão;
+- leituras duplicadas, atrasadas e fora de ordem;
+- mensagem com o identificador de outro sensor, recusada.
+
+## Medições
+
+Só entram aqui números medidos, com o comando e a máquina.
+
+**Máquina:**
+- MacBook com Apple A18 Pro (6 núcleos), 8 GiB de RAM e macOS 27.2.1;
+- Docker Desktop 4.94.0, com a VM em aarch64 e 3916 MiB.
+
+**Memória com a pilha da Etapa 2 no ar.** É o último passo do `scripts/test.sh`, que roda `docker stats --no-stream` depois dos testes de aceite (2026-12-23):
+
+| Contêiner | Em uso | Limite |
+| --- | --- | --- |
+| keycloak | 520 MiB | 640 MiB |
+| redpanda | 216 MiB | 448 MiB |
+| postgres | 80 MiB | 320 MiB |
+| simulator | 34 MiB | 64 MiB |
+| telemetry | 13 MiB | 64 MiB |
+| mosquitto | 5 MiB | 32 MiB |
+| **Total** | **869 MiB** | |
+
+A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 1792 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
+
+**Ainda sem medição:** vazão e latência de ponta a ponta. O teste de carga MQTT está previsto para a Etapa 7. Até lá, este README não traz número de desempenho.
+
+## Segurança
+
+O modelo de ameaças completo está em [docs/ameacas.md](docs/ameacas.md). O que já existe:
+
+- **Segredos:**
+  - ficam só no `.env` local, gerado por script com valores aleatórios;
+  - o Git tem apenas o `.env.example`, com valores fictícios;
+  - o CI roda o gitleaks em todo o histórico.
+- **Contêineres:**
+  - todos rodam sem root, sem capacidades do kernel e com `no-new-privileges`;
+  - todos têm limite de memória;
+  - todos usam sistema de arquivos somente leitura, menos o Redpanda (pendente para a Etapa 7).
+- **Rede:**
+  - os serviços ficam numa rede interna, sem saída para a internet;
+  - só o simulador sai, para ler o boletim meteorológico público;
+  - só `web`, `bff` e Keycloak podem publicar porta, sempre em `127.0.0.1`. Hoje só o Keycloak publica.
+- **MQTT:**
+  - sem acesso anônimo, com credencial por sensor e ACL que prende cada sensor ao próprio tópico;
+  - a telemetria revalida cada mensagem: identificador igual ao do tópico, faixa física plausível e horário coerente.
+- **Banco:** papel de serviço sem permissão de criar tabela, e a trilha de auditoria só com `INSERT` e `SELECT`.
+- **Cadeia de suprimentos:**
+  - versões exatas, imagens fixadas por digest e GitHub Actions fixadas por SHA;
+  - Trivy no repositório e em cada imagem construída;
+  - os testes unitários rodam dentro do build.
+
+## Dados públicos reais
+
+Onde dá para usar dado real sem ferir as regras do projeto, a TORRE usa ([decisão 0009](docs/decisoes/0009-dados-publicos-reais.md)):
+
+- **Temperatura externa:**
+  - vem do boletim METAR dos aeroportos Santos Dumont (SBRJ) e Galeão (SBGL), no serviço público `aviationweather.gov`;
+  - influencia só a física simulada das câmaras;
+  - sem internet, usa o último valor válido ou 27 °C, marcado como reserva.
+- **Destinos dos pedidos:** municípios reais do Rio de Janeiro, com o código oficial do IBGE.
+
+Os sensores internos, o galpão, os produtos, os depositantes e os pedidos continuam fictícios.
+
+## Estrutura do repositório
+
+```text
+.
+├── compose.yaml          pilha completa, com limite de memória em cada contêiner
+├── contracts/            JSON Schema dos eventos (CloudEvents) e protobuf do gRPC
+├── infra/                PostgreSQL endurecido, tópicos, Mosquitto, Keycloak, migrações
+├── seed/                 gerador e dados do galpão fictício
+├── services/
+│   ├── go/               telemetry (e, na Etapa 5, audit)
+│   ├── dotnet/           inventory e orders
+│   └── simulator/        sensores e falhas
+├── tests/                executor pytest: estáticos, infraestrutura, aceite
+├── scripts/              check-env, up, down, test, reset, sim (bash 3.2)
+└── docs/                 plano, progresso, ameaças e decisões
+```
+
+## Documentação
+
+- [Plano da Fase 1](docs/plano-fase-1.md): premissas, ambiente, versões, arquitetura e riscos.
+- [Progresso](docs/PROGRESSO.md): o que cada etapa entregou, com a saída real dos testes.
+- [Modelo de ameaças](docs/ameacas.md).
+- Decisões de arquitetura ([docs/decisoes](docs/decisoes)):
+  - [0001](docs/decisoes/0001-versoes.md) versões fixadas e fontes;
+  - [0002](docs/decisoes/0002-orcamento-de-memoria.md) orçamento de memória;
+  - [0003](docs/decisoes/0003-postgres-servidor-unico.md) um servidor PostgreSQL, um banco por serviço;
+  - [0004](docs/decisoes/0004-escopo-depositante-e-nucleo-neutro.md) uma instalação por empresa, depositante e núcleo neutro;
+  - [0005](docs/decisoes/0005-organizacao-do-codigo.md) organização do código;
+  - [0006](docs/decisoes/0006-testes-em-conteiner.md) testes em contêiner;
+  - [0007](docs/decisoes/0007-posicoes-e-ordem-de-bloqueio.md) endereço da posição e ordem de bloqueio;
+  - [0008](docs/decisoes/0008-seguranca-das-imagens.md) segurança das imagens;
+  - [0009](docs/decisoes/0009-dados-publicos-reais.md) dados públicos reais;
+  - [0010](docs/decisoes/0010-kafka-sem-compressao.md) mensagens Kafka sem compressão;
+  - [0011](docs/decisoes/0011-regras-da-telemetria.md) regras da telemetria: excursão, sem sinal e divergência.
+
+## Roteiro
+
+O núcleo é neutro de segmento: condição de armazenagem, perfil de telemetria da zona e motivo de bloqueio são configuração. As fases seguintes reaproveitam o mesmo núcleo.
+
+| Fase | Foco |
+| --- | --- |
+| 1 | Núcleo do galpão e cadeia fria farma (em andamento) |
+| 2 | Produtos químicos: compatibilidade de armazenagem entre posições vizinhas, fichas de segurança e alertas |
+| 3 | E-commerce, frota e planejamento: canais de venda simulados, integração com ERP, previsão de demanda |
+| 4 | Energia, indústria e segurança de automação, sempre em modo somente leitura sobre os equipamentos |
+
+O segmento alimentício usa o núcleo e a cadeia fria da Fase 1, com perfis de zona próprios.
+
+## Licença
+
+Ainda não definida.

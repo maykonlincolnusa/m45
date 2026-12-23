@@ -21,6 +21,8 @@ networks:
     internal: true
   # Edge network: only containers that publish a port on 127.0.0.1.
   edge: {}
+  # Outbound internet, only for the simulator (public weather report; docs/decisoes/0009).
+  egress: {}
 
 volumes:
   pg-data:
@@ -215,6 +217,101 @@ services:
       retries: 30
       start_period: 60s
 
+  # Applies the SQL migrations as <svc>_owner, then exits. Services run as <svc>_app (DML only).
+  migrate:
+    <<: *hardening
+    restart: "no"
+    image: ghcr.io/amacneil/dbmate:2.39.0@sha256:cf738768465232029c7f74bf0512f8e7d3a50e074ee59dcdc36843b5916b46a4
+    user: "65534:65534"
+    entrypoint: ["/bin/sh", "/torre/migrate.sh"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=4m
+    mem_limit: 32m
+    memswap_limit: 32m
+    environment:
+      MIGRATE_TARGETS: telemetry
+      PG_TELEMETRY_OWNER_PASSWORD: ${PG_TELEMETRY_OWNER_PASSWORD:?}
+    volumes:
+      - ./infra/migrate/migrate.sh:/torre/migrate.sh:ro
+      - ./services/go/db/migrations/telemetry:/migrations/telemetry:ro
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  telemetry:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/go/Dockerfile
+      args:
+        SERVICE: telemetry
+    image: torre/telemetry:local
+    read_only: true
+    mem_limit: 64m
+    memswap_limit: 64m
+    stop_grace_period: 15s
+    environment:
+      GOMEMLIMIT: 48MiB
+      DATABASE_URL: postgres://telemetry_app:${PG_TELEMETRY_APP_PASSWORD:?}@postgres:5432/telemetry?sslmode=disable
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_SASL_MECHANISM: ""
+      KAFKA_TLS: "false"
+      MQTT_URL: tcp://mosquitto:1883
+      MQTT_USERNAME: telemetry
+      MQTT_PASSWORD: ${MQTT_TELEMETRY_PASSWORD:?}
+      MQTT_CLIENT_ID: torre-telemetry
+      TELEMETRY_PROFILE: ${TELEMETRY_PROFILE:-padrao}
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+      mosquitto:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/service", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+
+  # Simulated sensors of the fictitious warehouse. Only the outside temperature is real.
+  simulator:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/simulator/Dockerfile
+    image: torre/simulator:local
+    read_only: true
+    tmpfs:
+      - /tmp:size=4m
+    mem_limit: 64m
+    memswap_limit: 64m
+    stop_grace_period: 10s
+    environment:
+      SIMULATOR_CONTROL_SECRET: ${SIMULATOR_CONTROL_SECRET:?}
+      MQTT_HOST: mosquitto
+      MQTT_SENSOR_CF01_S1_PASSWORD: ${MQTT_SENSOR_CF01_S1_PASSWORD:?}
+      MQTT_SENSOR_CF01_S2_PASSWORD: ${MQTT_SENSOR_CF01_S2_PASSWORD:?}
+      MQTT_SENSOR_CF02_S1_PASSWORD: ${MQTT_SENSOR_CF02_S1_PASSWORD:?}
+      MQTT_SENSOR_CF02_S2_PASSWORD: ${MQTT_SENSOR_CF02_S2_PASSWORD:?}
+      MQTT_SENSOR_SECA_S1_PASSWORD: ${MQTT_SENSOR_SECA_S1_PASSWORD:?}
+      MQTT_SENSOR_SECA_S2_PASSWORD: ${MQTT_SENSOR_SECA_S2_PASSWORD:?}
+      OUTSIDE_TEMP_ENABLED: ${OUTSIDE_TEMP_ENABLED:-true}
+    networks: [backend, egress]
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-I", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8090/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 5s
+
   # Acceptance and infrastructure tests (pytest). Only with --profile test.
   tests:
     profiles: ["test"]
@@ -235,3 +332,8 @@ services:
       - ./contracts:/work/contracts:ro
       - ./seed:/work/seed:ro
     networks: [backend]
+    depends_on:
+      telemetry:
+        condition: service_healthy
+      simulator:
+        condition: service_healthy

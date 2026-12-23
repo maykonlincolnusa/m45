@@ -1,6 +1,6 @@
 # Plano da Fase 1: núcleo do galpão + farma
 
-Escrito na Etapa 0 (2026-12-23). A especificação está em [prompt-fase-1-farma.md](../prompt-fase-1-farma.md). As escolhas estão em [decisoes/](decisoes/).
+Escrito na Etapa 0 (2026-12-23). Visão geral no [README](../README.md), andamento em [PROGRESSO.md](PROGRESSO.md) e escolhas em [decisoes/](decisoes/).
 
 ## 1. Premissas
 
@@ -8,7 +8,7 @@ Escrito na Etapa 0 (2026-12-23). A especificação está em [prompt-fase-1-farma
 - **Uma instalação por empresa, não SaaS** ([0004](decisoes/0004-escopo-depositante-e-nucleo-neutro.md)).
 - **Depositante** (dono do estoque) no modelo desde já, para servir tanto a marketplaces e operadores logísticos quanto a empresas menores.
 - **Núcleo neutro, cena farma:** condição de armazenagem, perfil de telemetria da zona e motivo de bloqueio ficam em dados configuráveis.
-- Roteiro: 1 farma (agora), 2 alimentício, 3 químico, 4 e-commerce, 5 energia/elétrico/indústria. Só a Fase 1 é construída.
+- Roteiro: 1 farma (agora), 2 química, 3 e-commerce/frota/planejamento, 4 energia/indústria/automação, a última ([decisão 0004](decisoes/0004-escopo-depositante-e-nucleo-neutro.md)). As fases são construídas em ordem; cada uma só começa com os testes da anterior passando.
 
 ## 2. Ambiente verificado
 
@@ -61,7 +61,7 @@ Lista completa, exceções e fontes em [0001](decisoes/0001-versoes.md). Resumo:
 
 - O orçamento de 2320 MiB no profile padrão e 2864 MiB com todos os profiles está detalhado em [0002](decisoes/0002-orcamento-de-memoria.md).
 - Portas no host, todas em `127.0.0.1`: web `3000`, bff `4000`, Keycloak `8180`. Nenhuma outra porta é exposta.
-- **Ponto em aberto (Etapa 7):** o Grafana do profile `obs` precisaria de uma porta. A proposta é `127.0.0.1:3001`, só com o profile ligado, como exceção registrada. Se você preferir, fica sem porta.
+- **Ponto em aberto (Etapa 7):** o Grafana do profile `obs` precisaria de uma porta. A proposta é `127.0.0.1:3001`, só com o profile ligado, como exceção registrada. A alternativa é ficar sem porta e abrir só por túnel do Docker.
 
 ## 5. Arquitetura
 
@@ -100,9 +100,7 @@ Só o que a Fase 1 usa. As pastas surgem na etapa indicada.
 
 ```text
 .
-├── CLAUDE.md
-├── README.md                          (Etapa 7)
-├── prompt-fase-1-farma.md
+├── README.md
 ├── compose.yaml                       (Etapa 1)
 ├── .env.example                       (Etapa 1; o .env é gerado por script e fica fora do Git)
 ├── .github/workflows/ci.yml           (Etapa 1)
@@ -143,7 +141,6 @@ Só o que a Fase 1 usa. As pastas surgem na etapa indicada.
     ├── PROGRESSO.md
     ├── plano-fase-1.md
     ├── ameacas.md                     (rascunho na Etapa 1, completo na 7)
-    ├── referencias/                   prompts de fases futuras, só como referência
     ├── arquitetura.md                 (Etapa 7)
     └── decisoes/
 ```
@@ -164,22 +161,22 @@ Estratégia em [0006](decisoes/0006-testes-em-conteiner.md), incluindo a etapa e
 | Extensão MQTT do k6 desatualizada | Etapa 7: testar; reserva: gerador de carga em Go |
 | Margem de memória de só 208 MiB | Medir em toda etapa; qualquer estouro é discutido antes de mexer no teto |
 
-## 9. Entrega final (combinado em 2026-12-23)
+## 9. Entrega final
 
-- Quando a Fase 1 terminar, publicar em `github.com/maykonlincolnusa/m45`, depois de rodar o gitleaks no histórico inteiro e com confirmação explícita antes do push.
-- Vídeo de demonstração da cena completa, gerado a partir do `demo.sh`: roteiro de narração e, se couber na memória, gravação automática do painel. O vídeo entra como anexo do README.
-- O vídeo segue as regras do repositório: faixa "demonstração com dados simulados", sem nome ou marca da empresa destinatária e sem número de desempenho não medido.
+- Repositório público com CI (gitleaks, Trivy, build e testes) a cada push.
+- Vídeo de demonstração da cena completa, gerado a partir do `demo.sh`: roteiro de narração e, se couber na memória, gravação automática do painel. O vídeo entra no README.
+- O vídeo segue as regras do repositório: faixa "demonstração com dados simulados", nenhum nome ou marca real e nenhum número de desempenho sem medição.
 
-## 10. Em aberto: dado público real
+## 10. Dado público real (decidido em [0009](decisoes/0009-dados-publicos-reais.md))
 
-Proposta do usuário: usar uma API pública para trazer números reais. A recomendação é:
+Usar API pública para trazer números reais onde isso não fere as regras:
 - **pode ser real:** temperatura externa do Rio, como influência térmica no simulador, e cidades reais como destino dos pedidos;
 - **não pode ser real:** marcas, laboratórios, empresas e CNPJ;
 - **continuam simulados:** os sensores internos.
 
-Exige cache, dado de reserva (sem internet a demonstração continua funcionando) e checagem da licença da API, inclusive para uso comercial. A decisão sai antes da Etapa 2.
+Exige cache, dado de reserva (sem internet a demonstração continua funcionando) e checagem da licença da API, inclusive para uso comercial.
 
-## 11. Próximo passo: Etapa 2 (Telemetria)
+## 11. Etapa 2 (Telemetria), como planejada
 
 1. Simulador em Python: 6 sensores publicando no MQTT, cada um com a própria credencial, e os cenários `normal`, `cooling-failure CF-01`, `sensor-offline`, `sensor-drift` e `door-open`.
 2. Serviço de telemetria em Go:

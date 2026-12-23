@@ -1,0 +1,12 @@
+# Build context of the service images is the repository root: send only what they need.
+**
+!contracts/
+!seed/warehouse.json
+!services/go/
+services/go/**/*_local*
+!services/simulator/
+!services/dotnet/
+services/dotnet/**/bin/
+services/dotnet/**/obj/
+**/__pycache__
+**/.DS_Store
