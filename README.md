@@ -246,7 +246,7 @@ scripts/test.sh        # todos os testes, em contêineres, a partir de dados lim
 O `.env` gerado usa o perfil `demo`: a câmara fria precisa ficar 30 s fora de 2–8 °C para abrir excursão. No perfil `padrao`, são 5 minutos.
 
 ```bash
-scripts/sim.sh status                    # zonas, sensores e a temperatura externa real usada na física
+scripts/sim.sh status                    # situação das zonas e dos sensores simulados
 scripts/sim.sh cooling-failure CF-01     # a refrigeração da CF-01 falha e a câmara esquenta
 docker compose logs -f telemetry         # depois de 30 s fora da faixa: "excursão aberta"
 scripts/sim.sh normal                    # a câmara volta à faixa; após 30 s, "excursão encerrada (não libera lote)"
@@ -405,8 +405,7 @@ O modelo de ameaças completo está em [docs/ameacas.md](docs/ameacas.md). O que
   - todos têm limite de memória;
   - todos usam sistema de arquivos somente leitura, menos o Redpanda (pendente para a Etapa 7).
 - **Rede:**
-  - os serviços ficam numa rede interna, sem saída para a internet;
-  - só o simulador sai, para ler o boletim meteorológico público;
+  - os serviços e o simulador ficam numa rede interna, sem saída para a internet;
   - só `web` (3000), `bff` (4000) e Keycloak (8180) publicam porta, sempre em `127.0.0.1`;
   - o `web` só entrega as páginas e fica fora da rede interna: o navegador fala com o `bff`.
 - **MQTT:**
@@ -433,12 +432,8 @@ O modelo de ameaças completo está em [docs/ameacas.md](docs/ameacas.md). O que
 
 ## Dados públicos reais
 
-Onde dá para usar dado real sem ferir as regras do projeto, a TORRE usa ([decisão 0009](docs/decisoes/0009-dados-publicos-reais.md)):
+Onde dá para usar dado real sem ferir as regras do projeto, a TORRE usa, sempre gravado no repositório, sem consulta à internet em execução ([0009](docs/decisoes/0009-dados-publicos-reais.md), [0022](docs/decisoes/0022-sem-api-de-temperatura.md)):
 
-- **Temperatura externa:**
-  - vem do boletim METAR dos aeroportos Santos Dumont (SBRJ) e Galeão (SBGL), no serviço público `aviationweather.gov`;
-  - influencia só a física simulada das câmaras;
-  - sem internet, usa o último valor válido ou 27 °C, marcado como reserva.
 - **Destinos dos pedidos:** municípios reais do Rio de Janeiro, com o código oficial do IBGE.
 
 Os sensores internos, o galpão, os produtos, os depositantes e os pedidos continuam fictícios.
@@ -477,7 +472,7 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
   - [0006](docs/decisoes/0006-testes-em-conteiner.md) testes em contêiner;
   - [0007](docs/decisoes/0007-posicoes-e-ordem-de-bloqueio.md) endereço da posição e ordem de bloqueio;
   - [0008](docs/decisoes/0008-seguranca-das-imagens.md) segurança das imagens;
-  - [0009](docs/decisoes/0009-dados-publicos-reais.md) dados públicos reais;
+  - [0009](docs/decisoes/0009-dados-publicos-reais.md) dados públicos reais (em parte substituída pela 0022);
   - [0010](docs/decisoes/0010-kafka-sem-compressao.md) mensagens Kafka sem compressão;
   - [0011](docs/decisoes/0011-regras-da-telemetria.md) regras da telemetria: excursão, sem sinal e divergência;
   - [0012](docs/decisoes/0012-decisao-da-qualidade-no-estoque.md) decisão da qualidade validada no próprio estoque;
@@ -489,7 +484,8 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
   - [0018](docs/decisoes/0018-api-do-painel.md) API do painel: sessão, perfis e eventos ao vivo;
   - [0019](docs/decisoes/0019-painel.md) painel em Next.js;
   - [0020](docs/decisoes/0020-modo-tv.md) modo TV: painel de parede, só leitura, sem login;
-  - [0021](docs/decisoes/0021-modelo-de-alerta-antecipado.md) modelo de alerta antecipado de excursão (Keras e TensorBoard).
+  - [0021](docs/decisoes/0021-modelo-de-alerta-antecipado.md) modelo de alerta antecipado de excursão (Keras e TensorBoard);
+  - [0022](docs/decisoes/0022-sem-api-de-temperatura.md) sem API de temperatura: nada consulta a internet em execução.
 
 ## Roteiro
 

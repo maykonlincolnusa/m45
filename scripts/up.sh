@@ -6,7 +6,7 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 
 require_docker
-[ -f "$ROOT/.env" ] || "$ROOT/scripts/gen-env.sh"
+"$ROOT/scripts/gen-env.sh"   # creates .env, or only appends the keys that are missing from it
 "$ROOT/scripts/check-compose.sh" >/dev/null || die "compose.yaml reprovado em scripts/check-compose.sh"
 
 pargs=""

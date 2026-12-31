@@ -1,8 +1,7 @@
 """Simulated sensors of the fictitious TORRE warehouse.
 
-Everything here is simulated except the OUTSIDE temperature, which comes from a public weather
-report (METAR from aviationweather.gov) and only influences the simulated physics
-(docs/decisoes/0009). Each sensor is its own MQTT client with its own credential.
+Everything here is simulated, and nothing here leaves the internal network. Each sensor is its own MQTT
+client with its own credential.
 
 Commands (HTTP control API on the internal network, header X-Simulator-Secret):
   normal | cooling-failure <zone> | sensor-offline <sensor> | sensor-drift <sensor> | door-open <zone>
@@ -19,7 +18,6 @@ import random
 import signal
 import threading
 import time
-import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,7 +36,7 @@ DOOR_FALL_TAU_S = 4.0          # ...and the cooling unit pulls it back down afte
 DOOR_OPEN_SECONDS = 10.0       # short spike, well below the 30 s of the demo profile
 DRIFT_C = 2.5                  # sensor-drift: miscalibrated sensor reads +2.5 °C
 NOISE_SD_C = 0.05
-FALLBACK_OUTSIDE_C = 27.0      # used only when no weather report was ever received
+OUTSIDE_C = 27.0               # fixed ambient temperature around the simulated warehouse
 
 
 @dataclass
@@ -86,39 +84,6 @@ class SensorState:
     client: object = field(default=None, repr=False)
 
 
-# --- outside temperature from a public weather report -----------------------------------------
-
-METAR_URL = "https://aviationweather.gov/api/data/metar?ids=SBRJ,SBGL&format=json"
-STATION_NAMES = {"SBRJ": "Santos Dumont", "SBGL": "Galeão"}
-
-
-@dataclass
-class Outside:
-    celsius: float = FALLBACK_OUTSIDE_C
-    source: str = "reserva"
-    observed_at: str | None = None
-    fetched_at: str | None = None
-    last_error: str | None = None
-
-
-def parse_metar(body: bytes) -> tuple[float, str, str] | None:
-    """First station with a plausible temperature: (celsius, 'METAR SBRJ (Santos Dumont)', observed_at)."""
-    data = json.loads(body)
-    if not isinstance(data, list):
-        return None
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        station, temp, obs = item.get("icaoId"), item.get("temp"), item.get("obsTime")
-        if station not in STATION_NAMES or isinstance(temp, bool) or not isinstance(temp, (int, float)):
-            continue
-        if not -10 <= temp <= 50 or not isinstance(obs, (int, float)):
-            continue  # external data is untrusted: plausibility check before use
-        observed = datetime.fromtimestamp(obs, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        return float(temp), f"METAR {station} ({STATION_NAMES[station]})", observed
-    return None
-
-
 def utc_now() -> str:
     now = datetime.now(timezone.utc)
     return now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
@@ -134,12 +99,11 @@ class Simulator:
         self.env = env
         self.lock = threading.Lock()
         self.stop = threading.Event()
-        self.outside = Outside()
         self.zones: dict[str, ZoneState] = {}
         for z in seed["zones"]:
             cold = z["storageCondition"].startswith("REFRIGERATED")
             zs = ZoneState(code=z["code"], cold=cold, nominal_c=float(z["nominalC"]), temp_c=0.0)
-            zs.temp_c = zs.target(self.outside.celsius)
+            zs.temp_c = zs.target(OUTSIDE_C)
             self.zones[z["code"]] = zs
         self.sensors: dict[str, SensorState] = {}
         for i, s in enumerate(sorted(seed["sensors"], key=lambda s: s["id"])):
@@ -182,12 +146,7 @@ class Simulator:
     def status(self) -> dict:
         with self.lock:
             return {
-                "notice": "Galpão e sensores simulados. Só a temperatura externa é real.",
-                "outside": {
-                    "celsius": self.outside.celsius, "source": self.outside.source,
-                    "observedAt": self.outside.observed_at, "fetchedAt": self.outside.fetched_at,
-                    "lastError": self.outside.last_error,
-                },
+                "notice": "Galpão e sensores simulados.",
                 "zones": [{
                     "code": z.code, "airC": round(z.air_c, 2), "coolingFailed": z.cooling_failed,
                     "doorOpen": time.monotonic() < z.door_until,
@@ -206,31 +165,8 @@ class Simulator:
             now = time.monotonic()
             with self.lock:
                 for z in self.zones.values():
-                    z.step(now, now - last, self.outside.celsius)
+                    z.step(now, now - last, OUTSIDE_C)
             last = self.last_tick = now
-
-    def weather_loop(self) -> None:
-        interval = int(self.env.get("OUTSIDE_TEMP_REFRESH_SECONDS", "600"))
-        url = self.env.get("OUTSIDE_TEMP_URL", METAR_URL)
-        while True:
-            try:
-                req = urllib.request.Request(url, headers={"User-Agent": "torre-demo-simulator/0.1"})
-                with urllib.request.urlopen(req, timeout=8) as resp:
-                    body = resp.read(65536)
-                parsed = parse_metar(body)
-                if parsed is None:
-                    raise ValueError("nenhuma estação com temperatura válida")
-                with self.lock:
-                    self.outside.celsius, self.outside.source, self.outside.observed_at = parsed
-                    self.outside.fetched_at, self.outside.last_error = utc_now(), None
-                log.info("temperatura externa: %.1f °C (%s, %s)", *parsed)
-            except Exception as exc:  # network down: keep the last value (or the fallback)
-                with self.lock:
-                    self.outside.last_error = f"{type(exc).__name__}: {exc}"[:200]
-                log.warning("temperatura externa indisponível (%s); mantendo %.1f °C (%s)",
-                            exc, self.outside.celsius, self.outside.source)
-            if self.stop.wait(interval):
-                return
 
     def sensor_loop(self, sensor: SensorState, offset_s: float) -> None:
         import paho.mqtt.client as mqtt
@@ -372,8 +308,6 @@ def main() -> None:
     sim = Simulator(seed, env)
 
     threads = [threading.Thread(target=sim.physics_loop, name="physics", daemon=True)]
-    if env.get("OUTSIDE_TEMP_ENABLED", "true").lower() == "true":
-        threads.append(threading.Thread(target=sim.weather_loop, name="weather", daemon=True))
     interval = float(env.get("SENSOR_INTERVAL_SECONDS", "2"))
     for i, s in enumerate(sim.sensors.values()):
         # Stagger: the two sensors of a zone report at different instants.

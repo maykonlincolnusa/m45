@@ -1,6 +1,5 @@
 """Physics of the simulated zones: the scripted failures produce what the demo needs."""
 
-import json
 import unittest
 
 import sim
@@ -60,20 +59,6 @@ class Physics(unittest.TestCase):
         z.cooling_failed = False
         series = run(z, 120, start=120)
         self.assertLess(series[-1][1], 6.0)
-
-
-class Metar(unittest.TestCase):
-    def test_parse_first_plausible_station(self):
-        body = json.dumps([
-            {"icaoId": "SBGL", "temp": 99, "obsTime": 1798034400},
-            {"icaoId": "SBRJ", "temp": 34, "obsTime": 1798034400},
-        ]).encode()
-        celsius, source, observed = sim.parse_metar(body)
-        self.assertEqual((celsius, source, observed), (34.0, "METAR SBRJ (Santos Dumont)", "2026-12-23T14:00:00Z"))
-
-    def test_rejects_untrusted_shapes(self):
-        for body in (b"{}", b'[{"icaoId":"XXXX","temp":20,"obsTime":1}]', b'[{"icaoId":"SBRJ","temp":"hot","obsTime":1}]'):
-            self.assertIsNone(sim.parse_metar(body))
 
 
 class Commands(unittest.TestCase):

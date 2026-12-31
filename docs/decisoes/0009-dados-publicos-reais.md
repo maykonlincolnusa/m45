@@ -1,7 +1,7 @@
 # 0009. Dados públicos reais: temperatura externa e cidades
 
 - Data: 2026-12-23 (Etapa 2)
-- Situação: aceita
+- Situação: o item 2 vale; os itens 1 e 3 foram substituídos pela [0022](0022-sem-api-de-temperatura.md)
 
 ## Contexto
 

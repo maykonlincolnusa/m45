@@ -21,8 +21,6 @@ networks:
     internal: true
   # Edge network: only containers that publish a port on 127.0.0.1.
   edge: {}
-  # Outbound internet, only for the simulator (public weather report; docs/decisoes/0009).
-  egress: {}
 
 volumes:
   pg-data:
@@ -516,7 +514,7 @@ services:
       retries: 12
       start_period: 10s
 
-  # Simulated sensors of the fictitious warehouse. Only the outside temperature is real.
+  # Simulated sensors of the fictitious warehouse.
   simulator:
     <<: *hardening
     build:
@@ -538,8 +536,7 @@ services:
       MQTT_SENSOR_CF02_S2_PASSWORD: ${MQTT_SENSOR_CF02_S2_PASSWORD:?}
       MQTT_SENSOR_SECA_S1_PASSWORD: ${MQTT_SENSOR_SECA_S1_PASSWORD:?}
       MQTT_SENSOR_SECA_S2_PASSWORD: ${MQTT_SENSOR_SECA_S2_PASSWORD:?}
-      OUTSIDE_TEMP_ENABLED: ${OUTSIDE_TEMP_ENABLED:-true}
-    networks: [backend, egress]
+    networks: [backend]
     depends_on:
       mosquitto:
         condition: service_healthy

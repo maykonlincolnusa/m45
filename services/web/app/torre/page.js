@@ -87,23 +87,20 @@ function ZoneCard({ zone, openHolds }) {
 function Simulator() {
   const { api, can } = useTorre();
   const [message, setMessage] = useState(null);
-  const status = useData('/api/simulator/status', { intervalMs: 10_000 });
   if (!can('manager')) return null;
   const run = async (c) => {
     setMessage(null);
     try {
       const r = await api.post('/api/simulator/commands', c.target ? { command: c.command, target: c.target } : { command: c.command });
       setMessage({ tone: 'ok', text: `Simulador: ${r.message}` });
-      status.reload();
     } catch (err) {
       setMessage({ tone: 'crit', text: err.message });
     }
   };
-  const outside = status.data?.outside;
   return (
     <Panel title="Simulador do galpão (só gestão)">
       <p className="muted small">
-        Galpão e sensores são simulados. {outside ? `Temperatura externa real: ${fmtTemp(outside.celsius)} (${outside.source}).` : ''}
+        Galpão e sensores são simulados. Serviços, eventos, bloqueios e trilha são reais.
       </p>
       <div className="buttons">
         {SIM_COMMANDS.map((c) => (

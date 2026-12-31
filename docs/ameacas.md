@@ -80,16 +80,15 @@ Um operador tenta liberar a quarentena, ou alguém com acesso ao banco altera o 
 | Contêineres sem root, sem capacidades, `no-new-privileges`, sistema de arquivos somente leitura | Já existe em todos os contêineres, menos o somente leitura do Redpanda (Etapa 7) |
 | Cliente de teste com *password grant* só no realm de demonstração | Aceito para a demonstração; não existe fora dela |
 
-## 6. Dado externo (temperatura pública)
+## 6. Saída para a internet
 
-O simulador lê a temperatura externa de um boletim meteorológico público ([decisão 0009](decisoes/0009-dados-publicos-reais.md)).
+Nenhum contêiner da TORRE consulta a internet em execução ([decisão 0022](decisoes/0022-sem-api-de-temperatura.md)). Um serviço comprometido não tem para onde enviar dados, e nenhuma resposta externa entra no sistema.
 
 | Defesa | Situação |
 | --- | --- |
-| A resposta é tratada como dado não confiável: formato conferido e faixa plausível (-10 °C a 50 °C) | Já existe (`test_rejects_untrusted_shapes`) |
-| Só o simulador tem saída para a internet (rede `egress`); os serviços de negócio não têm | Já existe (compose) |
-| Sem resposta, vale o último valor ou 27 °C marcado como "reserva"; nada para | Já existe |
-| O dado externo só muda a física simulada, nunca uma regra de negócio | Já existe |
+| Serviços, simulador, bancos e mensageria só na rede `backend`, que é interna | Já existe (compose) |
+| Nenhuma rota para fora, conferida a partir de dentro da rede | Já existe (`test_the_backend_network_has_no_route_to_the_internet`) |
+| Dado público real entra como arquivo versionado, com fonte e data, revisado antes do commit | Já existe (municípios do IBGE no seed) |
 
 ## 7. APIs internas e vazamento de dados
 

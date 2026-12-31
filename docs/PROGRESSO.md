@@ -11,8 +11,47 @@
 | 6. Painel e cena completa | Concluída | 2026-12-23 |
 | 7. Endurecimento e README | Em andamento (teste de carga feito) | 2026-12-23 |
 | 8. Nuvem portável (Kubernetes + Terraform: Azure, AWS, Google Cloud, Oracle Cloud) | Planejada ([0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md)); nenhum recurso em nuvem criado | |
+| 9. Logística: pátio, docas e tempo de espera dos caminhões | Em andamento (parte 1 concluída) | 2026-12-31 |
 
 Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-seguranca.md)): ativa desde 2026-12-23, entre as Etapas 4 e 5, e cresce a cada etapa.
+
+## Etapa 9, parte 1: sem API de temperatura (2026-12-31)
+
+### Feito
+
+- Saiu a consulta ao serviço público de meteorologia, com a rede `egress` que existia só para ela ([0022](decisoes/0022-sem-api-de-temperatura.md)). O ambiente em volta do galpão simulado passou a 27 °C fixos.
+- `scripts/check-compose.sh` ganhou a regra 4: fora `web`, `bff` e Keycloak, todo serviço fica só em rede interna. Conferida nos dois sentidos: o `compose.yaml` antigo, com a rede `egress`, reprova com `check-compose: 1 falha(s)`; o novo passa.
+- `scripts/up.sh` e `scripts/test.sh` sempre completam o `.env` com as chaves que faltam. Antes, quem já tinha um `.env` ficava sem as chaves das etapas novas.
+
+### Teste: saída real de `scripts/test.sh`, a partir de dados limpos (2026-12-31, das 16:49 às 17:11)
+
+```text
+[16:49:34]    ok: check-compose
+====================== 34 passed, 129 deselected in 0.50s ======================
+[16:50:12]    ok: pytest static
+[16:57:01]    ok: pilha no ar com dados limpos
+====================== 17 passed, 146 deselected in 8.24s ======================
+[16:57:12]    ok: pytest infra
+================ 40 passed, 123 deselected in 435.07s (0:07:15) ================
+[17:04:30]    ok: pytest acceptance
+================ 58 passed, 105 deselected in 138.05s (0:02:18) ================
+[17:06:50]    ok: pytest security
+============================== 10 passed in 0.91s ==============================
+[17:06:53]    ok: pytest web
+[17:06:53]    ok: só web, bff e Keycloak, e só em 127.0.0.1
+[17:07:37]    ok: nenhuma leitura perdida com a telemetria parada
+[17:08:48]    ok: quarentena aplicada depois da volta do estoque, sem perda
+2 passed in 145.53s (0:02:25)
+[17:11:22]    ok: cena completa no navegador
+[17:11:23]    1893 linhas de log varridas
+[17:11:23]    ok: logs sem segredo
+[17:11:26]    ok: sem emulação
+[17:11:29] TODOS OS TESTES PASSARAM
+```
+
+O gerador de dados do modelo de alerta antecipado usa a constante renomeada, e os testes dele (`ml/test_data.py`) passaram à parte: `4 passed in 0.14s`.
+
+Memória em uso no fim da suíte, por `docker stats`: Keycloak 524,6 de 640 MiB (82%), estoque 132 e pedidos 131,7 de 192 MiB (69%), Redpanda 141,1 de 448 MiB, PostgreSQL 115,8 de 320 MiB. Os demais ficam abaixo de 52% do limite. A soma dos limites do compose continua em 2608 MiB.
 
 ## Etapa 7, parte 1: teste de carga da telemetria
 

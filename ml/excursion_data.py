@@ -73,7 +73,7 @@ def simulate(rng: random.Random, scenario: str, demo: bool = False) -> Sequence:
             for k, (lo, hi) in VARIED.items():
                 setattr(sim, k, rng.uniform(lo, hi))
         nominal = 5.0 if demo else rng.uniform(3.5, 6.5)
-        outside = sim.FALLBACK_OUTSIDE_C if demo else rng.uniform(10.0, 38.0)
+        outside = sim.OUTSIDE_C if demo else rng.uniform(10.0, 38.0)
         bias = [0.0, 0.0] if demo else [rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3)]
         noise = sim.NOISE_SD_C if demo else rng.uniform(0.03, 0.10)
         onset_s = None if scenario == "NORMAL" else (100.0 if demo else rng.uniform(60.0, 180.0))

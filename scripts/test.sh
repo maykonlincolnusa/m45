@@ -25,7 +25,7 @@ ok_or_fail() {
   if [ "$1" -eq 0 ]; then log "   ok: $2"; else log "   FALHOU: $2"; failures=$((failures + 1)); fi
 }
 
-[ -f "$ROOT/.env" ] || "$ROOT/scripts/gen-env.sh"
+"$ROOT/scripts/gen-env.sh"   # creates .env, or only appends the keys that are missing from it
 
 step "compose: orçamento de memória e portas"
 "$ROOT/scripts/check-compose.sh"; ok_or_fail $? "check-compose"

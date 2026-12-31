@@ -173,11 +173,11 @@ Estratégia em [0006](decisoes/0006-testes-em-conteiner.md), incluindo a etapa e
 ## 10. Dado público real (decidido em [0009](decisoes/0009-dados-publicos-reais.md))
 
 Usar API pública para trazer números reais onde isso não fere as regras:
-- **pode ser real:** temperatura externa do Rio, como influência térmica no simulador, e cidades reais como destino dos pedidos;
+- **pode ser real:** cidades reais como destino dos pedidos (a temperatura externa saiu na [0022](decisoes/0022-sem-api-de-temperatura.md));
 - **não pode ser real:** marcas, laboratórios, empresas e CNPJ;
 - **continuam simulados:** os sensores internos.
 
-Exige cache, dado de reserva (sem internet a demonstração continua funcionando) e checagem da licença da API, inclusive para uso comercial.
+O dado entra como arquivo versionado, com fonte e data. Exige checagem da licença, inclusive para uso comercial.
 
 ## 11. Etapa 2 (Telemetria), como planejada
 
