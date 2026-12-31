@@ -184,6 +184,21 @@ def test_late_and_out_of_order_readings_keep_sensor_time_and_arrival_time():
         assert received_at - sensor_time > timedelta(minutes=29), "a hora de chegada precisa ser guardada à parte"
 
 
+def test_a_broken_message_never_stops_the_queue_of_the_other_sensors():
+    """PostgreSQL refuses a NUL byte in text. A refused message that cannot be recorded is never acknowledged,
+    and the broker holds everything behind it: one broken sensor would silence the whole warehouse."""
+    rejected_before = stats()["rejected"]
+    publish_as_sensor("cf01-s1", [b"\x00", b"\xff\xfe\x00", b'{"sensorId":"cf01-s1\x00"}'])
+    marker = 930_000_000 + uuid.uuid4().int % 1_000_000
+    publish_as_sensor("seca-s2", [reading("seca-s2", ago(0), 23.0, marker)])
+
+    def stored():
+        with telemetry_db() as db:
+            return db.execute("SELECT count(*) FROM readings WHERE seq = %s", (marker,)).fetchone()[0] == 1
+    wait_until("a leitura de outro sensor, publicada depois do lixo", stored, timeout=15)
+    assert stats()["rejected"] >= rejected_before + 3
+
+
 def test_forged_payload_is_rejected_and_recorded():
     rejected_before = stats()["rejected"]
     marker = 930_000_000 + uuid.uuid4().int % 1_000_000  # unique seq, to find the row afterwards

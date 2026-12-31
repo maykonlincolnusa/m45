@@ -10,19 +10,15 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import time
-from datetime import datetime
 
 import pytest
 from playwright.sync_api import Page, expect, sync_playwright
 
 import forward
+from browser import API, PANEL, get, login, logout, post, step, wait_for, watch
 
 pytestmark = pytest.mark.scene
 
-PANEL = "http://localhost:3000"
-API = "http://localhost:4000"
-PASSWORDS = {"gestor.demo": "DEMO_MANAGER_PASSWORD", "qualidade.demo": "DEMO_QUALITY_PASSWORD", "operador.demo": "DEMO_OPERATOR_PASSWORD"}
 VIDEO_DIR = os.environ.get("VIDEO_DIR")
 SHOT_DIR = os.environ.get("SHOT_DIR")  # screenshots for the README, taken at the moments of the scene
 PAUSE = float(os.environ.get("SCENE_PAUSE", "0"))  # extra seconds per caption, for the video
@@ -45,10 +41,6 @@ CAPTION_JS = """(text) => {
 }"""
 
 
-def step(text: str) -> None:
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] {text}", flush=True)
-
-
 def say(page: Page, text: str, pause: float | None = None) -> None:
     step(text)
     page.evaluate(CAPTION_JS, text)
@@ -66,50 +58,6 @@ def shot(page: Page, name: str, full_page: bool = False) -> None:
     page.screenshot(path=os.path.join(SHOT_DIR, f"{name}.png"), full_page=full_page)
     page.evaluate("() => { const t = document.querySelector('.toasts'); if (t) t.style.visibility = ''; }")
     step(f"   imagem: {name}.png")
-
-
-def login(page: Page, user: str) -> None:
-    page.goto(f"{PANEL}/torre")
-    page.get_by_role("button", name="Entrar").click()
-    page.wait_for_url(re.compile(r"^http://localhost:8180/realms/torre/"))
-    page.fill("#username", user)
-    page.fill("#password", os.environ[PASSWORDS[user]])
-    page.click("#kc-login")
-    page.wait_for_url(f"{PANEL}/torre")
-    expect(page.locator("header .user")).to_contain_text(user)
-
-
-def logout(page: Page) -> None:
-    page.get_by_role("button", name="Sair").click()
-    page.wait_for_url(re.compile(r"^http://localhost:8180/realms/torre/protocol/openid-connect/logout"))
-    page.click("#kc-logout")
-    page.wait_for_url(re.compile(r"^http://localhost:3000/"))
-    expect(page.get_by_role("button", name="Entrar")).to_be_visible()
-
-
-def get(page: Page, path: str) -> dict:
-    r = page.request.get(f"{API}{path}")
-    assert r.ok, f"GET {path}: {r.status} {r.text()[:200]}"
-    return r.json()
-
-
-def post(page: Page, path: str, body: dict | None = None) -> dict:
-    """Same rules as the panel: session cookie, the panel's Origin and the session's anti-forgery token."""
-    csrf = get(page, "/auth/me")["csrfToken"]
-    r = page.request.post(f"{API}{path}", headers={"origin": PANEL, "x-csrf-token": csrf}, data=body)
-    assert r.ok, f"POST {path}: {r.status} {r.text()[:200]}"
-    return r.json()
-
-
-def wait_for(what: str, fn, timeout: float, page: Page):
-    deadline = time.monotonic() + timeout
-    last = None
-    while time.monotonic() < deadline:
-        last = fn()
-        if last:
-            return last
-        page.wait_for_timeout(2000)
-    pytest.fail(f"tempo esgotado ({timeout:.0f} s): {what}; último valor: {last!r}")
 
 
 def cf01(page: Page) -> dict:
@@ -145,9 +93,7 @@ def test_01_full_scene_through_the_panel():
             options |= {"record_video_dir": VIDEO_DIR, "record_video_size": SIZE}
         ctx = browser.new_context(**options)
         page = ctx.new_page()
-        problems: list[str] = []
-        page.on("pageerror", lambda e: problems.append(f"erro na página: {e}"))
-        page.on("console", lambda m: problems.append(m.text) if m.type == "error" and ("Content Security Policy" in m.text or "Refused to" in m.text) else None)
+        problems = watch(page)
 
         # 1. The manager watches the Torre live.
         login(page, "gestor.demo")
@@ -261,10 +207,8 @@ def test_02_tv_mode_without_login():
         ctx = browser.new_context(viewport=SIZE, locale="pt-BR", timezone_id=os.environ.get("TZ", "America/Sao_Paulo"))
         page = ctx.new_page()
         requests: list[str] = []
-        problems: list[str] = []
+        problems = watch(page)
         page.on("request", lambda r: requests.append(r.url))
-        page.on("pageerror", lambda e: problems.append(f"erro na página: {e}"))
-        page.on("console", lambda m: problems.append(m.text) if m.type == "error" and ("Content Security Policy" in m.text or "Refused to" in m.text) else None)
         page.goto(f"{PANEL}/tv")
         for code in ("CF-01", "CF-02", "SECA"):
             expect(page.locator("section.tv-zone", has_text=code)).to_be_visible(timeout=30_000)

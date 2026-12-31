@@ -31,6 +31,14 @@
     "lotNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
     "orderNumber": { "type": "string", "pattern": "^PED-[0-9]{4,10}$" },
     "dockCode": { "type": "string", "pattern": "^DOCA-[0-9]{2}$" },
+    "vehicleCode": {
+      "description": "Código do veículo no local. Uma placa não cabe no formato: ela pode identificar uma pessoa.",
+      "type": "string",
+      "pattern": "^CAM-[0-9]{3,6}$"
+    },
+    "vehicleType": { "type": "string", "pattern": "^[A-Z]{2,12}$" },
+    "visitCode": { "type": "string", "pattern": "^VIS-[0-9]{6,12}$" },
+    "carrierCode": { "description": "Transportadora.", "type": "string", "pattern": "^TRN-[0-9]{2,4}$" },
     "celsius": { "type": "number", "minimum": -60, "maximum": 90 },
     "nullableCelsius": { "oneOf": [{ "$ref": "#/$defs/celsius" }, { "type": "null" }] },
     "positiveQuantity": { "type": "integer", "minimum": 1 },

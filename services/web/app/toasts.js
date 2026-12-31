@@ -3,7 +3,9 @@
 // Short notices for the events that matter in an incident, built only from the live events that arrived.
 // They never take clicks (pointer-events: none) and leave by themselves, so they never hide a control.
 
+import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { fmtMinutes, fmtMoney } from '@/lib/labels';
 import { useTorre } from './providers';
 import { Icon } from './ui';
 
@@ -33,6 +35,14 @@ function describe(e) {
       return d.to === 'BLOCKED'
         ? { tone: 'crit', icon: 'truck', title: `Pedido ${d.orderNumber ?? ''} retido`, text: 'Usa lote em quarentena; não pode ser expedido.' }
         : null;
+    case 'torre.yard.wait.alerted.v1':
+      return d.level === 'EXCEEDED'
+        ? { tone: 'crit', icon: 'stop', title: `${d.vehicleCode ?? ''} passou do tempo de espera`, text: `Cada hora a mais custa ${fmtMoney(d.centsPerHour)}, pela estimativa.` }
+        : { tone: 'warn', icon: 'alert', title: `${d.vehicleCode ?? ''} precisa de doca`, text: `Espera há ${fmtMinutes(d.wait?.elapsedMinutes)}; o limite é de ${fmtMinutes(d.wait?.freeMinutes)}.` };
+    case 'torre.yard.dock.status.changed.v1':
+      return d.to === 'BLOCKED'
+        ? { tone: 'warn', icon: 'lock', title: `${d.dockCode ?? 'Doca'} bloqueada`, text: d.justification ?? '' }
+        : null;
     default:
       return null;
   }
@@ -42,16 +52,18 @@ export function Toasts() {
   const { subscribe } = useTorre();
   const [items, setItems] = useState([]);
   const seq = useRef(0);
+  const inYard = usePathname() === '/patio';
   useEffect(
     () =>
       subscribe((e) => {
-        const t = describe(e);
+        // The yard screen shows its own alerts in place; a notice there would only cover a dock.
+        const t = inYard && e.type.startsWith('torre.yard.') ? null : describe(e);
         if (!t) return;
         const id = ++seq.current;
         setItems((prev) => [{ id, ...t }, ...prev].slice(0, MAX));
         setTimeout(() => setItems((prev) => prev.filter((x) => x.id !== id)), LIFETIME_MS);
       }),
-    [subscribe],
+    [subscribe, inYard],
   );
   return (
     <div className="toasts" aria-live="polite">

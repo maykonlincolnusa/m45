@@ -3,7 +3,7 @@
 <h1>M45</h1>
 
 <p><strong>TORRE: torre de controle para operações logísticas</strong><br>
-Uma plataforma só para várias frentes operacionais: sensores, estoque, pedidos e auditoria num único fluxo de eventos.</p>
+Pátio e docas, estoque, pedidos, sensores e auditoria num único fluxo de eventos.</p>
 
 [![ci](https://github.com/maykonlincolnusa/m45/actions/workflows/ci.yml/badge.svg)](https://github.com/maykonlincolnusa/m45/actions/workflows/ci.yml)
 [![codeql](https://github.com/maykonlincolnusa/m45/actions/workflows/codeql.yml/badge.svg)](https://github.com/maykonlincolnusa/m45/actions/workflows/codeql.yml)
@@ -28,16 +28,23 @@ Uma plataforma só para várias frentes operacionais: sensores, estoque, pedidos
 
 ## Em 1 minuto
 
-**Galpão e armazenagem, farma, alimentos, produtos químicos, e-commerce e entrega para marketplaces, energia e automação industrial** usam o mesmo núcleo. Na demonstração, uma câmara fria esquenta. A TORRE abre a excursão depois do tempo configurado fora da faixa, coloca em quarentena os lotes da câmara e bloqueia os pedidos que usam esses lotes, sem passo manual. A qualidade decide lote a lote, com justificativa. Cada passo fica numa trilha de auditoria encadeada por SHA-256, em que a adulteração é detectada no registro exato.
+**Galpões, portos, transportadoras, distribuidoras e indústrias** usam o mesmo núcleo. São duas cenas, as duas com dados simulados:
 
-| Da leitura do sensor à decisão | |
+- **Caminhão parado custa dinheiro.** Pela lei, depois de 5 horas de espera o transportador tem direito a R$ 2,50 por tonelada e por hora. A TORRE conta o tempo de cada caminhão desde a portaria, mostra quanto a espera já custou, avisa antes do limite e sugere qual caminhão deve ocupar a doca livre. O gestor aprova ou recusa.
+- **Câmara fria que esquenta.** A TORRE abre a excursão depois do tempo configurado fora da faixa, coloca em quarentena os lotes da câmara e bloqueia os pedidos que usam esses lotes, sem passo manual. A qualidade decide lote a lote, com justificativa.
+
+As duas se encontram: se o pedido do caminhão está bloqueado, a TORRE não dá doca para ele até a carga ser liberada. Cada passo fica numa trilha de auditoria encadeada por SHA-256, em que a adulteração é detectada no registro exato.
+
+| Do evento à decisão | |
 | --- | --- |
+| **Aviso antes do prejuízo** | O alerta sai enquanto ainda dá tempo de encostar e terminar dentro do limite |
+| **Um caminhão por doca** | Quem garante é o banco: duas pessoas mandando dois caminhões para a mesma doca ao mesmo tempo, só uma consegue |
 | **Sem passo manual** | Sensor → excursão → quarentena → pedido retido, em segundos, por eventos com contrato |
 | **Ninguém expede lote bloqueado** | Quarentena e expedição disputando o mesmo saldo 100 vezes: nenhuma unidade bloqueada sai, e o saldo nunca fica negativo |
 | **Decisão humana rastreável** | Só a qualidade libera ou reprova, sempre com justificativa, nome e horário |
 | **Adulteração detectável** | Trilha encadeada por SHA-256; `GET /verify` aponta o registro exato alterado |
 | **Alerta antecipado (Keras)** | Em dados sintéticos, o modelo reconhece a falha de refrigeração com mediana de 36 s antes da regra |
-| **Segurança testada a cada execução** | 58 testes de vazamento: portas, rotas, tokens forjados, entradas hostis, logs e cabeçalhos |
+| **Segurança testada a cada execução** | 65 testes de vazamento: portas, rotas, tokens forjados, entradas hostis, logs e cabeçalhos |
 | **Uma instalação por empresa** | A pilha inteira roda num notebook com 4 GB para o Docker; cada empresa recebe o próprio ambiente |
 
 ### As telas
@@ -68,11 +75,11 @@ Depois: o painel fica em <http://localhost:3000> (os usuários de demonstração
 <details>
 <summary><strong>Summary in English</strong></summary>
 
-M45 is the project behind TORRE, a control tower for logistics operations, built as a technical demonstration with simulated data. One core (sensors, lot-level inventory, orders, rules and an audit trail on a single event stream) serves several operational fronts: warehousing, pharma and food cold chain, chemicals, e-commerce and marketplace delivery, energy and industrial automation.
+M45 is the project behind TORRE, a control tower for logistics operations, built as a technical demonstration with simulated data. One core (yard and docks, sensors, lot-level inventory, orders, rules and an audit trail on a single event stream) serves warehouses, ports, carriers, distributors and industry.
 
-The demonstrated scene: a cold room warms up; telemetry opens an excursion after the configured time out of range; inventory quarantines every lot in the zone; orders using those lots are blocked before shipping; the manager watches it live; quality releases or rejects each lot with a justification; and a SHA-256 hash-chained audit trail makes tampering detectable at the exact record.
+Two scenes are demonstrated. In the yard, every truck has a waiting clock under the Brazilian free-time rule (five hours, then a charge per tonne and hour): TORRE warns before the limit, shows what the wait already cost and suggests which truck should take the free dock; a person approves. In the cold chain, a cold room warms up; telemetry opens an excursion after the configured time out of range; inventory quarantines every lot in the zone; orders using those lots are blocked before shipping; the manager watches it live; quality releases or rejects each lot with a justification; and a SHA-256 hash-chained audit trail makes tampering detectable at the exact record.
 
-- **Services:** Go (telemetry, audit), C# / .NET 10 (inventory, orders), TypeScript / Fastify (panel API), Next.js (panel), Python (sensor simulator), Keras (early-warning model study).
+- **Services:** Go (yard, telemetry, audit), C# / .NET 10 (inventory, orders), TypeScript / Fastify (panel API), Next.js (panel), Python (sensor simulator), Keras (early-warning model study).
 - **Infrastructure:** PostgreSQL with TimescaleDB, Redpanda (Kafka API), Mosquitto (MQTT), Keycloak (OIDC).
 - **Patterns:** CloudEvents with JSON Schema contracts, transactional outbox, idempotent consumers, dead-letter queue, gRPC between orders and inventory, server-side roles, live updates over SSE.
 - **Runs on a laptop:** the whole stack fits in 4 GB for Docker; every build and test runs in containers; CI runs on GitHub Actions with Trivy, gitleaks and CodeQL.
@@ -112,6 +119,7 @@ A TORRE não tem um sistema por segmento: não existe um serviço de química, o
 
 | Capacidade | Situação | Uso nas frentes |
 | --- | --- | --- |
+| Pátio e docas: tempo de espera e custo por caminhão, sugestão de doca, uma doca por caminhão | No ar | Galpões, portos, transportadoras, distribuidoras e indústrias |
 | Telemetria de zonas e sensores: faixa, tempo fora da faixa, sensor sem sinal, divergência | No ar | Câmara fria de farma e alimentos, qualquer área com condição controlada |
 | Estoque por lote, validade, posição e depositante, com quarentena | No ar | Galpão próprio, operador logístico, sellers de marketplace |
 | Pedidos: reserva FEFO, bloqueio, reatendimento e expedição | No ar | Expedição de qualquer frente, inclusive entrega de e-commerce |
@@ -123,6 +131,20 @@ A TORRE não tem um sistema por segmento: não existe um serviço de química, o
 Cada empresa recebe a própria instalação, com a configuração da sua operação ([0004](docs/decisoes/0004-escopo-depositante-e-nucleo-neutro.md)).
 
 ## A cena demonstrada
+
+**No pátio** ([0023](docs/decisoes/0023-patio-e-docas.md)):
+
+1. O caminhão passa na **portaria** e o relógio da espera começa, com a regra em vigor naquele dia.
+2. A tela mostra o tempo, o limite de 5 horas e o **custo estimado**, nas duas leituras possíveis da lei.
+3. Antes do último momento para encostar e terminar no prazo, sai o **alerta**.
+4. Quando uma doca fica livre, a TORRE **sugere** o caminhão que mais perde se esperar outra hora. Carga refrigerada só vai para doca refrigerada, e caminhão com pedido bloqueado não recebe doca.
+5. Uma pessoa **aprova ou recusa**. A recusa pede o motivo.
+6. O leitor da doca registra o encosto e o fim da operação, e o relógio para na liberação.
+7. Cada passo fica na **trilha de auditoria**, com quem fez e quando.
+
+Um segundo na demonstração vale três minutos no pátio, e isso aparece na tela. A regra e os valores são os reais; caminhões, transportadoras e chegadas são fictícios. O cálculo é uma estimativa, não uma cobrança nem um parecer jurídico.
+
+**Na câmara fria:**
 
 1. A câmara fria **CF-01** começa a esquentar.
 2. A telemetria abre uma **excursão** quando a zona passa do tempo configurado fora da faixa. Um pico curto, como uma porta aberta, não abre excursão.
@@ -149,8 +171,11 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 | 6 | Painel (Next.js) e roteiro da cena completa | Concluída |
 | 7 | Endurecimento, teste de carga e documentação final | Em andamento: teste de carga feito |
 | 8 | Nuvem portável: Kubernetes (Helm) e Terraform para Azure, AWS, Google Cloud e Oracle Cloud | Planejada; nenhum recurso em nuvem foi criado |
+| 9 | Logística: pátio, docas e tempo de espera dos caminhões | Pátio no ar; central de alertas, indústria, distribuição e financeiro a seguir |
 
 **O que já funciona:**
+- os leitores simulados da portaria e das docas publicam por MQTT, cada um com a própria credencial;
+- o pátio conta a espera de cada caminhão, calcula o custo, avisa antes do limite e sugere a doca;
 - os sensores simulados publicam por MQTT;
 - a telemetria grava as leituras e abre e encerra excursões;
 - a telemetria detecta sensor sem sinal e divergência entre sensores;
@@ -180,6 +205,9 @@ flowchart LR
   K --> ORD["orders<br/>.NET"]
   ORD -- "gRPC: confirmar saída" --> INV
   ORD -- orders.events.v1 --> K
+  MQ --> YARD["yard<br/>Go"]
+  YARD -- yard.events.v1 --> K
+  K -- situação dos pedidos --> YARD
   K --> AUD["audit<br/>Go"]
   K --> BFF["bff<br/>Fastify"]
   BFF -- audit.actions.v1 --> K
@@ -190,18 +218,19 @@ flowchart LR
 
 | Serviço | Pilha | Responsabilidade | Situação |
 | --- | --- | --- | --- |
-| `simulator` | Python 3.15 | Galpão fictício: física das câmaras, 6 sensores e falhas sob comando | No ar |
+| `simulator` | Python 3.15 | Operação fictícia: chegada e etapas dos caminhões, leitores, física das câmaras, 6 sensores e falhas sob comando | No ar |
+| `yard` | Go 1.27 | Permanência dos caminhões, tempo de espera e custo, sugestão de doca, uma doca por caminhão | No ar |
 | `telemetry` | Go 1.27 | Leituras (hypertable TimescaleDB), excursões, `NO_SIGNAL`, divergência, calibração vencida | No ar |
 | `inventory` | C# / .NET 10 | Produtos, lotes, posições, movimentações, quarentena; servidor gRPC de baixa | No ar |
 | `orders` | C# / .NET 10 | Pedidos, reserva FEFO, separação, bloqueio por quarentena, reatendimento, saída por gRPC | No ar |
 | `audit` | Go 1.27 | Trilha encadeada por SHA-256 (JSON canônico, RFC 8785), linha do tempo por excursão e `GET /verify` | No ar |
 | `bff` | TypeScript / Fastify | API do painel: login OIDC com PKCE, perfis conferidos no servidor, toda ação na trilha, eventos ao vivo por SSE | No ar |
-| `web` | Next.js 16 (build de produção) | Painel com 7 telas: Torre, Zona, Lotes, Quarentena, Pedidos, Linha do tempo e Auditoria; modo TV (`/tv`) | No ar |
+| `web` | Next.js 16 (build de produção) | Painel com 9 telas: Torre, Pátio e docas, Permanência, Zona, Lotes, Quarentena, Pedidos, Linha do tempo e Auditoria; modo TV (`/tv`) | No ar |
 
 **Infraestrutura:**
 - PostgreSQL 18 com TimescaleDB 2.24.0 (`-oss`). Há um banco e dois papéis por serviço, e o TimescaleDB só no banco da telemetria.
-- Redpanda v26.3.2 como barramento compatível com Kafka, com 5 tópicos fixos.
-- Mosquitto 2.1.4 com credencial por sensor.
+- Redpanda v26.3.2 como barramento compatível com Kafka, com 6 tópicos fixos.
+- Mosquitto 2.1.4 com credencial por sensor, por leitor e para os painéis do pátio.
 - Keycloak 26.8.4 com os perfis `operator`, `quality` e `manager`.
 
 ### Princípios de projeto
@@ -240,6 +269,17 @@ scripts/check-env.sh   # confere Docker, memória da VM, disco e portas livres
 scripts/up.sh          # gera o .env com segredos aleatórios, constrói uma imagem por vez e sobe
 scripts/test.sh        # todos os testes, em contêineres, a partir de dados limpos (--keep-data mantém os dados)
 ```
+
+### Encher o pátio
+
+```bash
+scripts/sim.sh rush-hour                 # chegam 6 caminhões
+scripts/sim.sh truck-arrival             # chega mais um
+scripts/sim.sh reader-offline doca-02    # o leitor da doca 2 para: a pessoa registra a etapa à mão, com o motivo
+scripts/sim.sh normal                    # tudo volta ao normal
+```
+
+Em <http://localhost:3000/patio> dá para acompanhar os caminhões, aprovar ou recusar a doca sugerida e bloquear uma doca. O relógio do pátio é `YARD_CLOCK_SPEED`, no `.env`: 180 na demonstração. Fora do perfil `demo` ele é sempre 1, porque um relógio acelerado inventaria espera e dinheiro.
 
 ### Provocar uma excursão
 
@@ -281,10 +321,10 @@ Tudo roda em contêiner, com o mesmo comando local e no CI. O `scripts/test.sh` 
 | Infraestrutura | Isolamento entre bancos e permissões, TimescaleDB só na telemetria, MQTT sem acesso anônimo e com ACL por sensor, emissor OIDC e perfis do Keycloak |
 | Unitários | Rodam dentro do build de cada imagem. Exemplos: regra de excursão em Go, física do simulador em Python. Se falharem, a imagem não é gerada |
 | Aceite | Cenários de ponta a ponta contra a pilha no ar |
-| Reinício | Para a telemetria com SIGTERM enquanto os sensores publicam, religa e confere que nenhuma leitura se perdeu |
+| Reinício | Para a telemetria e o pátio com SIGTERM enquanto os sensores e a portaria publicam, religa e confere que nenhuma leitura nem chegada se perdeu |
 | Segurança | Portas, rede, token em toda rota, tokens forjados, gRPC só para o serviço de pedidos, entradas hostis, respostas sem detalhe interno, logs sem segredo ([0015](docs/decisoes/0015-testes-de-seguranca.md)) |
 | Painel | Build de produção, CSP com nonce a cada requisição, cabeçalhos de segurança, nenhum sinal de modo de desenvolvimento |
-| Navegador | A cena completa (aceite 1) pelas telas do painel, num Chromium de verdade, com login real no Keycloak |
+| Navegador | A cena completa (aceite 1) pelas telas do painel, num Chromium de verdade, com login real no Keycloak. Também: serviço sem resposta nunca aparece como zero, falha durante a digitação não apaga o texto, e as telas cabem num celular |
 
 ### Critérios de aceite da Fase 1
 
@@ -337,24 +377,25 @@ Só entram aqui números medidos, com o comando e a máquina.
 - MacBook com Apple A18 Pro (6 núcleos), 8 GiB de RAM e macOS 27.2.1;
 - Docker Desktop 4.94.0, com a VM em aarch64 e 3916 MiB.
 
-**Memória com a pilha inteira no ar, inclusive o BFF e o painel.** É o último passo do `scripts/test.sh`, que roda `docker stats --no-stream` depois dos testes (2026-12-23):
+**Memória com a pilha inteira no ar, inclusive o BFF e o painel.** É o último passo do `scripts/test.sh`, que roda `docker stats --no-stream` depois dos testes (2026-12-31):
 
 | Contêiner | Em uso | Limite |
 | --- | --- | --- |
-| keycloak | 543 MiB | 640 MiB |
-| redpanda | 165 MiB | 448 MiB |
-| orders | 160 MiB | 192 MiB |
-| inventory | 133 MiB | 192 MiB |
-| postgres | 123 MiB | 320 MiB |
-| bff | 88 MiB | 160 MiB |
-| web | 63 MiB | 160 MiB |
-| simulator | 36 MiB | 64 MiB |
-| audit | 21 MiB | 48 MiB |
-| telemetry | 11 MiB | 64 MiB |
-| mosquitto | 4 MiB | 32 MiB |
-| **Total** | **1346 MiB** | |
+| keycloak | 539 MiB | 640 MiB |
+| redpanda | 186 MiB | 448 MiB |
+| postgres | 146 MiB | 320 MiB |
+| orders | 128 MiB | 192 MiB |
+| inventory | 112 MiB | 192 MiB |
+| bff | 97 MiB | 160 MiB |
+| web | 81 MiB | 160 MiB |
+| simulator | 46 MiB | 64 MiB |
+| audit | 18 MiB | 48 MiB |
+| yard | 14 MiB | 48 MiB |
+| telemetry | 14 MiB | 64 MiB |
+| mosquitto | 5 MiB | 32 MiB |
+| **Total** | **1385 MiB** | |
 
-A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 2608 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
+A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 2688 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
 
 **Verificação da trilha de auditoria.** A cadeia inteira tinha 10.648 registros depois da suíte de testes. Foram 3 chamadas a `GET /verify`, do contêiner de testes e com a pilha no ar. O próprio serviço mediu 254, 171 e 872 ms.
 
@@ -409,11 +450,11 @@ O modelo de ameaças completo está em [docs/ameacas.md](docs/ameacas.md). O que
   - só `web` (3000), `bff` (4000) e Keycloak (8180) publicam porta, sempre em `127.0.0.1`;
   - o `web` só entrega as páginas e fica fora da rede interna: o navegador fala com o `bff`.
 - **MQTT:**
-  - sem acesso anônimo, com credencial por sensor e ACL que prende cada sensor ao próprio tópico;
+  - sem acesso anônimo, com credencial por sensor e por leitor da portaria e das docas, e ACL que prende cada um ao próprio tópico;
   - a telemetria revalida cada mensagem: identificador igual ao do tópico, faixa física plausível e horário coerente.
 - **Banco:** papel de serviço sem permissão de criar tabela. A trilha de auditoria tem só `INSERT` e `SELECT`, e um gatilho recusa alteração e exclusão até para o dono da tabela. A adulteração é detectável, não impossível: quem controla o banco inteiro pode reescrever a cadeia toda. Por isso, o hash mais recente vai para o log a cada minuto ([0017](docs/decisoes/0017-trilha-de-auditoria.md)).
 - **APIs internas** ([decisão 0015](docs/decisoes/0015-testes-de-seguranca.md)):
-  - toda rota de telemetria, estoque, pedidos e auditoria exige token OIDC válido, mesmo dentro da rede interna; só `/health` é anônimo e diz apenas UP ou DOWN;
+  - toda rota de telemetria, estoque, pedidos, pátio e auditoria exige token OIDC válido, mesmo dentro da rede interna; só `/health` é anônimo e diz apenas UP ou DOWN;
   - só RS256, com emissor, audiência e validade conferidos; tokens forjados ou adulterados são recusados;
   - o gRPC do estoque aceita só a identidade do serviço de pedidos;
   - entrada estrita (campo desconhecido, caractere de controle e corpo acima de 64 KB são recusados) e nenhuma resposta revela pilha, SQL, caminho ou versão.

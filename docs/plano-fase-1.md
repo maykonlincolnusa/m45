@@ -110,7 +110,7 @@ Só o que a Fase 1 usa. As pastas surgem na etapa indicada.
 │   └── proto/torre/inventory/v1/      gRPC de confirmação de saída (orders → inventory)
 ├── infra/
 │   ├── postgres/                      imagem derivada (sem root, endurecida) + bancos, papéis e permissões
-│   ├── redpanda/                      criação dos 5 tópicos
+│   ├── redpanda/                      criação dos tópicos
 │   ├── mosquitto/                     configuração e ACL (senhas geradas por script)
 │   ├── keycloak/                      realm importado por arquivo
 │   └── observability/                 Prometheus e Grafana (profile obs, Etapa 7)

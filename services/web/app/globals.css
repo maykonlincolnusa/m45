@@ -114,7 +114,7 @@ a.stat:hover { border-color: var(--muted); }
 
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
 .feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
-.feed li { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: 0.5rem; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 0.3rem; }
+.feed li { display: grid; grid-template-columns: 5.5rem 1fr; gap: 0.5rem; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 0.3rem; }
 
 .tabs { display: flex; gap: 0.35rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
 .holds { display: grid; gap: 0.75rem; }
@@ -163,7 +163,6 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .temp { font-size: 1.8rem; }
   .timeline li { grid-template-columns: 1fr; gap: 0.2rem; }
   .feed li { grid-template-columns: 4.8rem 1fr; }
-  .feed li > :last-child { display: none; }
   .who .user { display: none; }
 }
 
@@ -208,6 +207,7 @@ main.tv-main { max-width: none; padding: 1rem 1.5rem 2rem; }
 .side nav a:hover, .side-tv:hover { color: var(--text); background: var(--panel-2); }
 .side nav a.active { color: var(--text); background: var(--panel-2); box-shadow: inset 3px 0 0 var(--info); }
 .side-count { margin-left: auto; background: #5c1d1a; color: #ffd2cf; border: 1px solid #8f2f29; border-radius: 999px; padding: 0 0.5rem; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.side-unknown { background: transparent; color: var(--muted); border-color: var(--line); }
 .side-foot { display: grid; gap: 0.5rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
 .side-foot p { margin: 0 0.7rem; }
 
@@ -271,10 +271,77 @@ main.tv-main { max-width: none; padding: 1rem 1.5rem 2rem; }
   .side nav a, .side-tv { justify-content: center; }
 }
 @media (max-width: 640px) {
-  .app { grid-template-columns: 1fr; }
+  .app { grid-template-columns: minmax(0, 1fr); }
   .side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .side nav { grid-auto-flow: column; overflow-x: auto; }
   .side-foot { display: none; }
   .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .top { position: static; }
+}
+
+/* Yard: docks, trucks and the receipt of a stay */
+.yard-stats { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2.3fr); }
+.cost { gap: 0.4rem; }
+.cost dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0; }
+.cost dt { color: var(--muted); font-size: 0.8rem; }
+.cost dd { margin: 0; font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) {
+  .yard-stats { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .yard-stats .cost { grid-column: 1 / -1; }
+}
+.docks { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0.75rem; }
+.dock { background: var(--panel-2); border: 1px solid var(--line); border-top: 4px solid var(--none); border-radius: var(--radius); padding: 0.75rem 0.9rem; display: grid; gap: 0.5rem; align-content: start; }
+.dock-free { border-top-color: var(--ok); }
+.dock-called, .dock-docked { border-top-color: var(--info); }
+.dock-blocked { border-top-color: var(--crit); }
+.dock header, .truck header { display: flex; justify-content: space-between; gap: 0.5rem; align-items: flex-start; }
+.dock p, .truck p { margin: 0; }
+.dock-truck { display: grid; gap: 0.1rem; }
+.dock-truck strong { font-size: 1.15rem; }
+.suggest { border: 1px solid #2f6fc0; background: #132235; border-radius: var(--radius); padding: 0.6rem 0.7rem; display: grid; gap: 0.35rem; }
+.suggest p { display: grid; gap: 0.15rem; }
+.suggest .buttons { margin: 0; }
+
+.trucks { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0.75rem; }
+.truck { background: var(--panel-2); border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius); padding: 0.75rem 0.9rem; display: grid; gap: 0.45rem; align-content: start; }
+.truck h3 { font-size: 1.1rem; }
+.truck footer { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; border-top: 1px solid var(--line); padding-top: 0.45rem; font-size: 0.86rem; }
+.badges { display: grid; gap: 0.15rem; justify-items: end; }
+.truck footer a { white-space: nowrap; }
+.wait-now { display: grid; gap: 0.05rem; }
+.wait-now strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.wait { width: 100%; height: 20px; display: block; }
+.wait-track { fill: var(--bg); }
+.wait-over { fill: #4a1c1a; }
+.wait-fill { fill: var(--none); }
+.wait-ok { fill: var(--ok); }
+.wait-warn { fill: var(--warn); }
+.wait-crit { fill: var(--crit); }
+.wait-limit { stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.wait-dockby { stroke: var(--text); stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.money { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+
+.call { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.call select { width: auto; flex: 1 1 7rem; }
+.more summary { cursor: pointer; color: var(--muted); font-size: 0.86rem; padding: 0.15rem 0; }
+.more summary:hover { color: var(--text); }
+.reason { display: grid; gap: 0.35rem; margin-top: 0.4rem; }
+.check { display: flex; align-items: center; gap: 0.4rem; }
+.check input { width: auto; }
+
+.receipt-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.receipt-head h1 { margin: 0; }
+.formula { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin: 0.75rem 0; }
+.formula dd { font-variant-numeric: tabular-nums; font-weight: 400; }
+.formula strong { font-size: 1.15rem; }
+.hash { word-break: break-all; font-size: 0.74rem; min-width: 14rem; }
+
+@media print {
+  :root { --bg: #fff; --panel: #fff; --panel-2: #fff; --line: #999; --text: #000; --muted: #444; --ok: #14532d; --warn: #6b4a00; --crit: #8b1a12; --info: #0b3d78; --none: #333; color-scheme: light; }
+  .side, .top, .toasts, .no-print { display: none !important; }
+  .app { display: block; }
+  .demo-banner { position: static; background: #fff; color: #000; border: 1px solid #000; }
+  main { padding: 0; max-width: none; }
+  .panel { break-inside: avoid; border-color: #bbb; }
+  a { color: inherit; text-decoration: none; }
 }

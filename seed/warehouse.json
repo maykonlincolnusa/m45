@@ -3,7 +3,7 @@
     "description": "Galpão fictício para a demonstração da TORRE. Nenhum nome corresponde a empresa, marca ou pessoa real.",
     "version": 1,
     "dates": "Deslocamentos em dias relativos ao momento da carga (expiresInDays, manufacturedDaysAgo, calibrationDueInDays).",
-    "publicData": "Cidades de destino são municípios reais do RJ com código do IBGE (servicodados.ibge.gov.br, consulta em 2026-12-23). Pedidos e clientes continuam fictícios.",
+    "publicData": "Cidades de destino são municípios reais do RJ com código do IBGE (servicodados.ibge.gov.br, consulta em 2026-12-23). A regra de tempo de espera é a da Lei 11.442/2007, com o valor publicado pela ANTT (consulta em 2026-12-31). Pedidos, clientes, veículos e transportadoras continuam fictícios.",
     "parameters": "Faixas e tempos das zonas são parâmetros de demonstração, não limites regulatórios."
   },
   "site": {
@@ -144,17 +144,207 @@
   "docks": [
     {
       "code": "DOCA-01",
-      "name": "Doca 1"
+      "name": "Doca 1",
+      "refrigerated": true,
+      "readerId": "doca-01"
     },
     {
       "code": "DOCA-02",
-      "name": "Doca 2"
+      "name": "Doca 2",
+      "refrigerated": false,
+      "readerId": "doca-02"
     },
     {
       "code": "DOCA-03",
-      "name": "Doca 3"
+      "name": "Doca 3",
+      "refrigerated": false,
+      "readerId": "doca-03"
     }
   ],
+  "yard": {
+    "gates": [
+      {
+        "id": "portaria-01",
+        "name": "Portaria principal"
+      }
+    ],
+    "vehicleTypes": [
+      {
+        "code": "VUC",
+        "name": "VUC",
+        "capacityKg": 3000,
+        "operationMinutes": 30
+      },
+      {
+        "code": "TOCO",
+        "name": "Toco",
+        "capacityKg": 6000,
+        "operationMinutes": 45
+      },
+      {
+        "code": "TRUCK",
+        "name": "Truck",
+        "capacityKg": 14000,
+        "operationMinutes": 60
+      },
+      {
+        "code": "CARRETA",
+        "name": "Carreta",
+        "capacityKg": 30000,
+        "operationMinutes": 90
+      },
+      {
+        "code": "BITREM",
+        "name": "Bitrem",
+        "capacityKg": 38000,
+        "operationMinutes": 120
+      }
+    ],
+    "carriers": [
+      {
+        "code": "TRN-01",
+        "name": "Transportes Exemplo Norte (fictícia)"
+      },
+      {
+        "code": "TRN-02",
+        "name": "Transportes Exemplo Sul (fictícia)"
+      },
+      {
+        "code": "TRN-03",
+        "name": "Transportes Exemplo Litoral (fictícia)"
+      }
+    ],
+    "waitingRules": [
+      {
+        "validFrom": "2025-04-14",
+        "freeMinutes": 300,
+        "centsPerTonneHour": 241,
+        "source": "Lei 11.442/2007, art. 11, §§ 5 a 8; valor da ANTT (Nota Técnica 3335/2025)"
+      },
+      {
+        "validFrom": "2026-04-14",
+        "freeMinutes": 300,
+        "centsPerTonneHour": 250,
+        "source": "Lei 11.442/2007, art. 11, §§ 5 a 8; valor da ANTT (Nota Técnica 4102/2026)"
+      }
+    ],
+    "policy": {
+      "warnBeforeMinutes": 60,
+      "costHorizonMinutes": 60,
+      "refusalCooldownMinutes": 30,
+      "callOverdueMinutes": 20
+    },
+    "vehicles": [
+      {
+        "code": "CAM-101",
+        "type": "CARRETA",
+        "refrigerated": false,
+        "carrierCode": "TRN-01",
+        "operation": "UNLOAD",
+        "ownerId": "DEP-ALFA",
+        "orderNumber": null
+      },
+      {
+        "code": "CAM-102",
+        "type": "TRUCK",
+        "refrigerated": true,
+        "carrierCode": "TRN-02",
+        "operation": "LOAD",
+        "ownerId": "DEP-ALFA",
+        "orderNumber": "PED-000101"
+      },
+      {
+        "code": "CAM-103",
+        "type": "BITREM",
+        "refrigerated": false,
+        "carrierCode": "TRN-03",
+        "operation": "UNLOAD",
+        "ownerId": "DEP-BETA",
+        "orderNumber": null
+      },
+      {
+        "code": "CAM-104",
+        "type": "TOCO",
+        "refrigerated": false,
+        "carrierCode": "TRN-02",
+        "operation": "LOAD",
+        "ownerId": "DEP-BETA",
+        "orderNumber": "PED-000110"
+      },
+      {
+        "code": "CAM-105",
+        "type": "CARRETA",
+        "refrigerated": true,
+        "carrierCode": "TRN-01",
+        "operation": "UNLOAD",
+        "ownerId": "DEP-GAMA",
+        "orderNumber": null
+      },
+      {
+        "code": "CAM-106",
+        "type": "VUC",
+        "refrigerated": false,
+        "carrierCode": "TRN-03",
+        "operation": "LOAD",
+        "ownerId": "DEP-GAMA",
+        "orderNumber": "PED-000115"
+      },
+      {
+        "code": "CAM-107",
+        "type": "TRUCK",
+        "refrigerated": false,
+        "carrierCode": "TRN-01",
+        "operation": "UNLOAD",
+        "ownerId": "DEP-ALFA",
+        "orderNumber": null
+      },
+      {
+        "code": "CAM-108",
+        "type": "TOCO",
+        "refrigerated": true,
+        "carrierCode": "TRN-03",
+        "operation": "LOAD",
+        "ownerId": "DEP-BETA",
+        "orderNumber": "PED-000106"
+      },
+      {
+        "code": "CAM-109",
+        "type": "CARRETA",
+        "refrigerated": false,
+        "carrierCode": "TRN-02",
+        "operation": "UNLOAD",
+        "ownerId": "DEP-GAMA",
+        "orderNumber": null
+      },
+      {
+        "code": "CAM-110",
+        "type": "VUC",
+        "refrigerated": true,
+        "carrierCode": "TRN-01",
+        "operation": "LOAD",
+        "ownerId": "DEP-GAMA",
+        "orderNumber": "PED-000111"
+      },
+      {
+        "code": "CAM-111",
+        "type": "BITREM",
+        "refrigerated": false,
+        "carrierCode": "TRN-02",
+        "operation": "UNLOAD",
+        "ownerId": "DEP-ALFA",
+        "orderNumber": null
+      },
+      {
+        "code": "CAM-112",
+        "type": "TRUCK",
+        "refrigerated": false,
+        "carrierCode": "TRN-03",
+        "operation": "LOAD",
+        "ownerId": "DEP-ALFA",
+        "orderNumber": "PED-000105"
+      }
+    ]
+  },
   "positions": [
     {
       "code": "CF-01-A-01-1",
@@ -1016,7 +1206,7 @@
         "state": "RJ",
         "ibgeCode": 3303302
       },
-      "dockCode": "DOCA-03",
+      "dockCode": "DOCA-01",
       "lines": [
         {
           "productSku": "RF-CRIO-10",
@@ -1054,7 +1244,7 @@
         "state": "RJ",
         "ibgeCode": 3301702
       },
-      "dockCode": "DOCA-02",
+      "dockCode": "DOCA-01",
       "lines": [
         {
           "productSku": "RF-HEMO-05",
@@ -1079,7 +1269,7 @@
         "state": "RJ",
         "ibgeCode": 3303500
       },
-      "dockCode": "DOCA-03",
+      "dockCode": "DOCA-01",
       "lines": [
         {
           "productSku": "RF-INSU-03",
@@ -1096,14 +1286,14 @@
         "state": "RJ",
         "ibgeCode": 3305109
       },
-      "dockCode": "DOCA-01",
+      "dockCode": "DOCA-03",
       "lines": [
         {
-          "productSku": "RF-OFTA-05",
+          "productSku": "AM-VITC-1G",
           "quantity": 5
         },
         {
-          "productSku": "RF-SERU-20",
+          "productSku": "AM-DOLO-500",
           "quantity": 5
         }
       ]
@@ -1117,7 +1307,7 @@
         "state": "RJ",
         "ibgeCode": 3300456
       },
-      "dockCode": "DOCA-02",
+      "dockCode": "DOCA-01",
       "lines": [
         {
           "productSku": "RF-CRIO-10",
@@ -1134,7 +1324,7 @@
         "state": "RJ",
         "ibgeCode": 3303906
       },
-      "dockCode": "DOCA-03",
+      "dockCode": "DOCA-01",
       "lines": [
         {
           "productSku": "RF-DERM-02",
@@ -1180,7 +1370,7 @@
         "state": "RJ",
         "ibgeCode": 3301009
       },
-      "dockCode": "DOCA-02",
+      "dockCode": "DOCA-01",
       "lines": [
         {
           "productSku": "RF-INSU-03",
@@ -1197,15 +1387,15 @@
         "state": "RJ",
         "ibgeCode": 3302403
       },
-      "dockCode": "DOCA-03",
+      "dockCode": "DOCA-02",
       "lines": [
         {
-          "productSku": "RF-OFTA-05",
+          "productSku": "AM-VITC-1G",
           "quantity": 19
         },
         {
-          "productSku": "RF-SERU-20",
-          "quantity": 19
+          "productSku": "AM-ALER-10",
+          "quantity": 13
         }
       ]
     },
@@ -1235,7 +1425,7 @@
         "state": "RJ",
         "ibgeCode": 3301900
       },
-      "dockCode": "DOCA-02",
+      "dockCode": "DOCA-01",
       "lines": [
         {
           "productSku": "RF-DERM-02",
@@ -1256,7 +1446,7 @@
         "state": "RJ",
         "ibgeCode": 3302502
       },
-      "dockCode": "DOCA-03",
+      "dockCode": "DOCA-01",
       "lines": [
         {
           "productSku": "RF-HEMO-05",
@@ -1298,14 +1488,14 @@
         "state": "RJ",
         "ibgeCode": 3304201
       },
-      "dockCode": "DOCA-02",
+      "dockCode": "DOCA-03",
       "lines": [
         {
-          "productSku": "RF-OFTA-05",
+          "productSku": "AM-VITC-1G",
           "quantity": 10
         },
         {
-          "productSku": "RF-SERU-20",
+          "productSku": "AM-ALER-10",
           "quantity": 12
         }
       ]

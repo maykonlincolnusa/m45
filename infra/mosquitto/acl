@@ -1,10 +1,23 @@
-# Each sensor authenticates with its own id as username and may publish ONLY to its own topic.
-# The zone is resolved by the telemetry service from its sensor registry, never trusted from the topic.
+# Each device authenticates with its own id as username and may publish ONLY to its own topic: sensor,
+# gate reader or dock reader. What the device is, and where, comes from the registry of the service that
+# reads it, never from the topic: a sensor that posts as a gate is refused there.
 pattern write torre/v1/sensors/%u/reading
+pattern write torre/v1/gates/%u/passage
+pattern write torre/v1/docks/%u/presence
 
 # The telemetry service reads every sensor topic and nothing else.
 user telemetry
 topic read torre/v1/sensors/+/reading
+
+# The yard service reads the gates and docks, and writes what the displays of the yard show.
+user yard
+topic read torre/v1/gates/+/passage
+topic read torre/v1/docks/+/presence
+topic write torre/v1/yard/board/+
+
+# Displays of the yard: they only read.
+user yard-board
+topic read torre/v1/yard/board/+
 
 # Health probe: reads the broker uptime only.
 user probe

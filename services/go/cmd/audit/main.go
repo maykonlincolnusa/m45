@@ -27,7 +27,7 @@ import (
 	"torre.example/services/internal/platform"
 )
 
-const allTopics = "telemetry.events.v1,inventory.events.v1,orders.events.v1,audit.actions.v1,dlq.v1"
+const allTopics = "telemetry.events.v1,inventory.events.v1,orders.events.v1,yard.events.v1,audit.actions.v1,dlq.v1"
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {

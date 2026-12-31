@@ -1,5 +1,7 @@
 // Calls to the panel API (bff) with the session cookie. Changes carry the session's anti-forgery token.
 
+const READ_TIMEOUT_MS = 15_000; // a read that hangs must end, so the screen can say it is out of date
+
 export class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -10,7 +12,9 @@ export class ApiError extends Error {
 export function makeApi(bff, csrf, onUnauthorized) {
   async function call(method, path, body) {
     const init = { method, credentials: 'include', headers: {}, cache: 'no-store' };
-    if (method !== 'GET') {
+    if (method === 'GET') {
+      init.signal = AbortSignal.timeout(READ_TIMEOUT_MS);
+    } else {
       init.headers['x-csrf-token'] = csrf || '';
       if (body !== undefined) {
         init.headers['content-type'] = 'application/json';

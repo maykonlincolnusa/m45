@@ -46,7 +46,8 @@ def test_pages_come_from_the_production_build_with_a_new_nonce_per_request():
     assert "Ambiente de demonstração com dados simulados" in a.text
 
 
-@pytest.mark.parametrize("path", ["/torre", "/quarentena", "/auditoria", "/tv", "/rota-que-nao-existe", "/health/live"])
+@pytest.mark.parametrize("path", ["/torre", "/patio", "/patio/00000000-0000-4000-8000-000000000000", "/quarentena", "/auditoria", "/tv",
+                                  "/rota-que-nao-existe", "/health/live"])
 def test_security_headers_on_every_answer_and_nothing_about_the_software(path):
     r = httpx.get(WEB + path, timeout=15)
     assert r.headers.get("x-frame-options") == "DENY"

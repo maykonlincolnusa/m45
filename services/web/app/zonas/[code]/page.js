@@ -78,7 +78,7 @@ export default function ZonePage({ params }) {
           </button>
         ))}
       >
-        <Loading error={readings.error} loading={readings.loading && !readings.data}>
+        <Loading of={readings}>
           {readings.data ? <Chart data={readings.data} minutes={minutes} /> : null}
           <ul className="legend">
             <li><span className="key band" /> faixa permitida ({readings.data?.minC} a {readings.data?.maxC} °C)</li>
@@ -91,7 +91,7 @@ export default function ZonePage({ params }) {
         </Loading>
       </Panel>
       <Panel title="Excursões da zona">
-        <Loading error={history.error} loading={history.loading && !history.data} empty={history.data?.excursions?.length === 0 ? 'Nenhuma excursão registrada.' : null}>
+        <Loading of={history} empty={history.data?.excursions?.length === 0 ? 'Nenhuma excursão registrada.' : null}>
           <div className="table-wrap">
             <table>
               <thead>

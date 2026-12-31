@@ -1,4 +1,4 @@
-# TORRE, Phase 1. Memory limits per container; the sum over ALL profiles must stay <= 3072 MiB
+# TORRE. Memory limits per container; the sum over ALL profiles must stay <= 3072 MiB
 # (docs/decisoes/0002, checked by scripts/check-compose.sh). Build one image at a time:
 # COMPOSE_PARALLEL_LIMIT=1 (set by scripts/lib.sh).
 name: torre
@@ -65,15 +65,6 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?run scripts/gen-env.sh}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
-      PG_INVENTORY_OWNER_PASSWORD: ${PG_INVENTORY_OWNER_PASSWORD:?}
-      PG_INVENTORY_APP_PASSWORD: ${PG_INVENTORY_APP_PASSWORD:?}
-      PG_ORDERS_OWNER_PASSWORD: ${PG_ORDERS_OWNER_PASSWORD:?}
-      PG_ORDERS_APP_PASSWORD: ${PG_ORDERS_APP_PASSWORD:?}
-      PG_TELEMETRY_OWNER_PASSWORD: ${PG_TELEMETRY_OWNER_PASSWORD:?}
-      PG_TELEMETRY_APP_PASSWORD: ${PG_TELEMETRY_APP_PASSWORD:?}
-      PG_AUDIT_OWNER_PASSWORD: ${PG_AUDIT_OWNER_PASSWORD:?}
-      PG_AUDIT_APP_PASSWORD: ${PG_AUDIT_APP_PASSWORD:?}
-      PG_KEYCLOAK_PASSWORD: ${PG_KEYCLOAK_PASSWORD:?}
     volumes:
       - pg-data:/var/lib/postgresql
     networks: [backend]
@@ -84,6 +75,42 @@ services:
       timeout: 3s
       retries: 30
       start_period: 30s
+
+  # Creates what is missing in PostgreSQL (databases, roles, passwords), on every start: an installation
+  # that already has data receives the database of a new service like a new installation does.
+  db-init:
+    <<: *hardening
+    restart: "no"
+    image: torre/postgres:18-ts2.24.0-local
+    user: "70:70"
+    entrypoint: ["/bin/bash", "/init/torre-init.sh"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=4m
+      # The image declares a volume here; this job keeps no data.
+      - /var/lib/postgresql:size=1m
+    mem_limit: 32m
+    memswap_limit: 32m
+    environment:
+      PGHOST: postgres
+      PGPASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?}
+      PG_INVENTORY_OWNER_PASSWORD: ${PG_INVENTORY_OWNER_PASSWORD:?}
+      PG_INVENTORY_APP_PASSWORD: ${PG_INVENTORY_APP_PASSWORD:?}
+      PG_ORDERS_OWNER_PASSWORD: ${PG_ORDERS_OWNER_PASSWORD:?}
+      PG_ORDERS_APP_PASSWORD: ${PG_ORDERS_APP_PASSWORD:?}
+      PG_TELEMETRY_OWNER_PASSWORD: ${PG_TELEMETRY_OWNER_PASSWORD:?}
+      PG_TELEMETRY_APP_PASSWORD: ${PG_TELEMETRY_APP_PASSWORD:?}
+      PG_YARD_OWNER_PASSWORD: ${PG_YARD_OWNER_PASSWORD:?}
+      PG_YARD_APP_PASSWORD: ${PG_YARD_APP_PASSWORD:?}
+      PG_AUDIT_OWNER_PASSWORD: ${PG_AUDIT_OWNER_PASSWORD:?}
+      PG_AUDIT_APP_PASSWORD: ${PG_AUDIT_APP_PASSWORD:?}
+      PG_KEYCLOAK_PASSWORD: ${PG_KEYCLOAK_PASSWORD:?}
+    volumes:
+      - ./infra/postgres/torre-init.sh:/init/torre-init.sh:ro
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   redpanda:
     <<: *hardening
@@ -149,7 +176,10 @@ services:
     memswap_limit: 32m
     environment:
       MQTT_SENSORS: cf01-s1 cf01-s2 cf02-s1 cf02-s2 seca-s1 seca-s2
+      MQTT_READERS: portaria-01 doca-01 doca-02 doca-03
       MQTT_TELEMETRY_PASSWORD: ${MQTT_TELEMETRY_PASSWORD:?}
+      MQTT_YARD_PASSWORD: ${MQTT_YARD_PASSWORD:?}
+      MQTT_YARD_BOARD_PASSWORD: ${MQTT_YARD_BOARD_PASSWORD:?}
       MQTT_PROBE_PASSWORD: ${MQTT_PROBE_PASSWORD:?}
       MQTT_SENSOR_CF01_S1_PASSWORD: ${MQTT_SENSOR_CF01_S1_PASSWORD:?}
       MQTT_SENSOR_CF01_S2_PASSWORD: ${MQTT_SENSOR_CF01_S2_PASSWORD:?}
@@ -157,6 +187,10 @@ services:
       MQTT_SENSOR_CF02_S2_PASSWORD: ${MQTT_SENSOR_CF02_S2_PASSWORD:?}
       MQTT_SENSOR_SECA_S1_PASSWORD: ${MQTT_SENSOR_SECA_S1_PASSWORD:?}
       MQTT_SENSOR_SECA_S2_PASSWORD: ${MQTT_SENSOR_SECA_S2_PASSWORD:?}
+      MQTT_READER_PORTARIA_01_PASSWORD: ${MQTT_READER_PORTARIA_01_PASSWORD:?}
+      MQTT_READER_DOCA_01_PASSWORD: ${MQTT_READER_DOCA_01_PASSWORD:?}
+      MQTT_READER_DOCA_02_PASSWORD: ${MQTT_READER_DOCA_02_PASSWORD:?}
+      MQTT_READER_DOCA_03_PASSWORD: ${MQTT_READER_DOCA_03_PASSWORD:?}
     volumes:
       - ./infra/mosquitto/entrypoint.sh:/torre/entrypoint.sh:ro
       - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
@@ -205,8 +239,8 @@ services:
       - "127.0.0.1:8180:8080"
     networks: [backend, edge]
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
     healthcheck:
       # The image has bash but no curl: query the management port through /dev/tcp.
       test:
@@ -233,21 +267,23 @@ services:
     mem_limit: 32m
     memswap_limit: 32m
     environment:
-      MIGRATE_TARGETS: telemetry inventory orders audit
+      MIGRATE_TARGETS: telemetry inventory orders yard audit
       PG_TELEMETRY_OWNER_PASSWORD: ${PG_TELEMETRY_OWNER_PASSWORD:?}
       PG_INVENTORY_OWNER_PASSWORD: ${PG_INVENTORY_OWNER_PASSWORD:?}
       PG_ORDERS_OWNER_PASSWORD: ${PG_ORDERS_OWNER_PASSWORD:?}
+      PG_YARD_OWNER_PASSWORD: ${PG_YARD_OWNER_PASSWORD:?}
       PG_AUDIT_OWNER_PASSWORD: ${PG_AUDIT_OWNER_PASSWORD:?}
     volumes:
       - ./infra/migrate/migrate.sh:/torre/migrate.sh:ro
       - ./services/go/db/migrations/telemetry:/migrations/telemetry:ro
       - ./services/dotnet/db/migrations/inventory:/migrations/inventory:ro
       - ./services/dotnet/db/migrations/orders:/migrations/orders:ro
+      - ./services/go/db/migrations/yard:/migrations/yard:ro
       - ./services/go/db/migrations/audit:/migrations/audit:ro
     networks: [backend]
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
 
   telemetry:
     <<: *hardening
@@ -380,6 +416,52 @@ services:
       retries: 24
       start_period: 20s
 
+  # Yard: trucks' stays, the legal waiting clock and its cost, one truck per dock, suggestions that a
+  # person approves (docs/decisoes/0023).
+  yard:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/go/Dockerfile
+      args:
+        SERVICE: yard
+    image: torre/yard:local
+    read_only: true
+    mem_limit: 48m
+    memswap_limit: 48m
+    stop_grace_period: 15s
+    environment:
+      GOMEMLIMIT: 36MiB
+      DATABASE_URL: postgres://yard_app:${PG_YARD_APP_PASSWORD:?}@postgres:5432/yard?sslmode=disable
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_SASL_MECHANISM: ""
+      KAFKA_TLS: "false"
+      MQTT_URL: tcp://mosquitto:1883
+      MQTT_USERNAME: yard
+      MQTT_PASSWORD: ${MQTT_YARD_PASSWORD:?}
+      MQTT_CLIENT_ID: torre-yard
+      YARD_PROFILE: ${YARD_PROFILE:-padrao}
+      YARD_CLOCK_SPEED: ${YARD_CLOCK_SPEED:-1}
+      OIDC_ISSUER: http://localhost:8180/realms/torre
+      OIDC_METADATA_URL: http://keycloak:8080/realms/torre/.well-known/openid-configuration
+      OIDC_AUDIENCE: torre-bff
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+      mosquitto:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/service", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+
   # Audit trail: consumes every topic and chains the records by SHA-256; GET /verify finds the first
   # broken record. The database role can only insert and read.
   audit:
@@ -450,6 +532,7 @@ services:
       TELEMETRY_URL: http://telemetry:8080
       INVENTORY_URL: http://inventory:8080
       ORDERS_URL: http://orders:8080
+      YARD_URL: http://yard:8080
       AUDIT_URL: http://audit:8080
       SIMULATOR_URL: http://simulator:8090
       SIMULATOR_CONTROL_SECRET: ${SIMULATOR_CONTROL_SECRET:?}
@@ -469,6 +552,8 @@ services:
       inventory:
         condition: service_healthy
       orders:
+        condition: service_healthy
+      yard:
         condition: service_healthy
       audit:
         condition: service_healthy
@@ -514,7 +599,7 @@ services:
       retries: 12
       start_period: 10s
 
-  # Simulated sensors of the fictitious warehouse.
+  # Simulated sensors, trucks and readers of the fictitious site.
   simulator:
     <<: *hardening
     build:
@@ -536,6 +621,11 @@ services:
       MQTT_SENSOR_CF02_S2_PASSWORD: ${MQTT_SENSOR_CF02_S2_PASSWORD:?}
       MQTT_SENSOR_SECA_S1_PASSWORD: ${MQTT_SENSOR_SECA_S1_PASSWORD:?}
       MQTT_SENSOR_SECA_S2_PASSWORD: ${MQTT_SENSOR_SECA_S2_PASSWORD:?}
+      MQTT_READER_PORTARIA_01_PASSWORD: ${MQTT_READER_PORTARIA_01_PASSWORD:?}
+      MQTT_READER_DOCA_01_PASSWORD: ${MQTT_READER_DOCA_01_PASSWORD:?}
+      MQTT_READER_DOCA_02_PASSWORD: ${MQTT_READER_DOCA_02_PASSWORD:?}
+      MQTT_READER_DOCA_03_PASSWORD: ${MQTT_READER_DOCA_03_PASSWORD:?}
+      MQTT_YARD_BOARD_PASSWORD: ${MQTT_YARD_BOARD_PASSWORD:?}
     networks: [backend]
     depends_on:
       mosquitto:
@@ -576,6 +666,8 @@ services:
       inventory:
         condition: service_healthy
       orders:
+        condition: service_healthy
+      yard:
         condition: service_healthy
       audit:
         condition: service_healthy

@@ -1,8 +1,8 @@
 'use client';
 
 // TV mode (docs/decisoes/0020-modo-tv.md): a read-only wall display, without login. It shows only zones,
-// temperatures, statuses and counters, refreshed every 5 s. No names, no lot or order numbers, no buttons:
-// nothing on this screen changes anything.
+// temperatures, statuses and counters, refreshed every 5 s. No names, no lot, order or truck numbers, no
+// amounts, no buttons: nothing on this screen changes anything.
 
 import { useEffect, useState } from 'react';
 import { ZONE_STATUS, fmtTemp, fmtTime } from '@/lib/labels';
@@ -23,6 +23,25 @@ function Total({ label, value, tone, icon }) {
         <Icon name={icon} /> {value}
       </span>
       <span className="tv-total-label">{label}</span>
+    </div>
+  );
+}
+
+function Yard({ yard }) {
+  if (!yard) {
+    return (
+      <Notice tone="warn" icon="alert">
+        Pátio sem resposta no momento. As câmaras abaixo continuam atualizadas.
+      </Notice>
+    );
+  }
+  const close = yard.atRisk + yard.exceeded;
+  return (
+    <div className="tv-totals" aria-label="Pátio">
+      <Total label={`caminhões no pátio, ${yard.waiting} aguardando doca`} value={yard.inYard} tone="info" icon="truck" />
+      <Total label="docas livres" value={`${yard.freeDocks} de ${yard.docks}`} tone={yard.freeDocks ? 'ok' : 'warn'} icon={yard.freeDocks ? 'check' : 'clock'} />
+      <Total label="perto do limite de espera" value={yard.atRisk} tone={close ? 'warn' : 'ok'} icon={close ? 'alert' : 'check'} />
+      <Total label="acima do limite de espera" value={yard.exceeded} tone={yard.exceeded ? 'crit' : 'ok'} icon={yard.exceeded ? 'stop' : 'check'} />
     </div>
   );
 }
@@ -105,7 +124,7 @@ export default function TvPage() {
         <span className="tv-clock mono">{now ? fmtTime(new Date(now).toISOString()) : ''}</span>
       </div>
       <p className="muted small">
-        Somente leitura, sem login: câmaras, temperaturas e contadores, atualizados a cada 5 s.
+        Somente leitura, sem login: câmaras, temperaturas, pátio e contadores, atualizados a cada 5 s.
         {snap ? ` Última atualização às ${fmtTime(snap.at)}.` : ''}
       </p>
       {stale ? (
@@ -117,12 +136,13 @@ export default function TvPage() {
       ) : null}
       {t ? (
         <>
-          <div className="tv-totals">
+          <div className="tv-totals" aria-label="Estoque">
             <Total label="excursões abertas" value={t.openExcursions} tone={t.openExcursions ? 'crit' : 'ok'} icon={t.openExcursions ? 'stop' : 'check'} />
             <Total label="lotes em quarentena" value={count(t.quarantinedLots, cap)} tone={t.quarantinedLots ? 'warn' : 'ok'} icon="lock" />
             <Total label="pedidos bloqueados" value={count(t.blockedOrders, cap)} tone={t.blockedOrders ? 'crit' : 'ok'} icon="lock" />
             <Total label="sensores sem sinal" value={t.sensorsWithoutSignal} tone={t.sensorsWithoutSignal ? 'warn' : 'ok'} icon="nosignal" />
           </div>
+          <Yard yard={snap.yard} />
           <div className="tv-zones">
             {snap.zones.map((z) => (
               <Zone key={z.code} zone={z} cap={cap} />

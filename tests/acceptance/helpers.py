@@ -99,25 +99,31 @@ def make_zone_quiet(code: str, timeout: float = 180) -> None:
                lambda: not excursions(code, "OPEN") and zone(code)["status"] == "NORMAL", timeout, every=2)
 
 
-# ------------------------------------------------------------------ MQTT, as a sensor
+# ------------------------------------------------------------------ MQTT, as a device
 
-def publish_as_sensor(sensor_id: str, payloads: list[dict | bytes], topic_sensor: str | None = None) -> None:
-    """Publishes with the sensor's own credential (QoS 1) and waits for the broker to acknowledge."""
-    password = env(f"MQTT_SENSOR_{sensor_id.upper().replace('-', '_')}_PASSWORD")
+def publish_mqtt(user: str, password_var: str, topic: str, payloads: list[dict | bytes]) -> None:
+    """Publishes with the device's own credential (QoS 1) and waits for the broker to acknowledge."""
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"acceptance-{uuid.uuid4().hex[:12]}",
                          protocol=mqtt.MQTTv311)
-    client.username_pw_set(sensor_id, password)
+    client.username_pw_set(user, env(password_var))
     client.connect("mosquitto", 1883, keepalive=10)
     client.loop_start()
     try:
         for p in payloads:
-            body = p if isinstance(p, bytes) else json.dumps(p)
-            info = client.publish(f"torre/v1/sensors/{topic_sensor or sensor_id}/reading", body, qos=1)
+            info = client.publish(topic, p if isinstance(p, bytes) else json.dumps(p), qos=1)
             info.wait_for_publish(timeout=5)
             assert info.is_published(), "o broker não confirmou a publicação"
     finally:
         client.disconnect()
         client.loop_stop()
+
+
+def password_var(kind: str, device: str) -> str:
+    return f"MQTT_{kind}_{device.upper().replace('-', '_')}_PASSWORD"
+
+
+def publish_as_sensor(sensor_id: str, payloads: list[dict | bytes], topic_sensor: str | None = None) -> None:
+    publish_mqtt(sensor_id, password_var("SENSOR", sensor_id), f"torre/v1/sensors/{topic_sensor or sensor_id}/reading", payloads)
 
 
 def reading(sensor_id: str, at: datetime, celsius: float, seq: int) -> dict:
@@ -354,3 +360,10 @@ def excursion_opened_event(zone_code: str, first_out_of_range: datetime | None =
                  "firstOutOfRangeAt": utc(first_out_of_range or ago(61)), "openedAt": utc(at), "peakC": 31.5,
                  "sensorIds": [f"{zone_code.lower().replace('-', '')}-s1"]},
     }
+
+
+def inject_excursion(zone_code: str, **kw) -> str:
+    ev = excursion_opened_event(zone_code, **kw)
+    assert_matches_contract(ev, zone_code)
+    produce("telemetry.events.v1", zone_code, json.dumps(ev).encode())
+    return ev["data"]["excursionId"]

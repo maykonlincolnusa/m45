@@ -14,10 +14,18 @@ add_user() {
 
 add_user telemetry "${MQTT_TELEMETRY_PASSWORD:-}"
 add_user probe "${MQTT_PROBE_PASSWORD:-}"
-for sensor in ${MQTT_SENSORS:?MQTT_SENSORS is required}; do
-  var="MQTT_SENSOR_$(echo "$sensor" | tr 'a-z-' 'A-Z_')_PASSWORD"
-  eval "pass=\${$var:-}"
-  add_user "$sensor" "$pass"
-done
+add_user yard "${MQTT_YARD_PASSWORD:-}"
+add_user yard-board "${MQTT_YARD_BOARD_PASSWORD:-}"
+# add_devices <prefix> <id>...: the password of cf01-s1 is in <prefix>_CF01_S1_PASSWORD
+add_devices() {
+  prefix="$1"; shift
+  for device in "$@"; do
+    var="${prefix}_$(echo "$device" | tr 'a-z-' 'A-Z_')_PASSWORD"
+    eval "pass=\${$var:-}"
+    add_user "$device" "$pass"
+  done
+}
+add_devices MQTT_SENSOR ${MQTT_SENSORS:?MQTT_SENSORS is required}
+add_devices MQTT_READER ${MQTT_READERS:?MQTT_READERS is required}
 echo "mosquitto: $(wc -l <"$PASSWD" | tr -d ' ') credentials loaded"
 exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf

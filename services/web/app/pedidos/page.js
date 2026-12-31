@@ -45,7 +45,7 @@ function Orders() {
       {!operate ? <p className="muted small">As ações de pedido são do perfil operação ou gestão (conferido no servidor).</p> : null}
       {result ? <Notice tone={result.tone} icon={result.tone === 'ok' ? 'check' : 'alert'}>{result.text}</Notice> : null}
       <Panel>
-        <Loading error={orders.error} loading={orders.loading && !orders.data} empty={list.length === 0 ? 'Nenhum pedido nesta situação.' : null}>
+        <Loading of={orders} empty={list.length === 0 ? 'Nenhum pedido nesta situação.' : null}>
           <div className="table-wrap">
             <table>
               <thead>

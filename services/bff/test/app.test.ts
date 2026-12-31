@@ -14,11 +14,13 @@ import type { Upstream, UpstreamResult } from '../src/upstream.ts';
 const WEB = 'http://localhost:3000';
 const HOLD = '3e8b5c3a-0e4f-4071-9c32-333333333301';
 const EXCURSION = '7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01';
+const VISIT = '1b6f0c2d-5a4e-4d3c-8b2a-222222222201';
+const SUGGESTION = '2c7a1d3e-6b5f-4e4d-9c3b-444444444401';
 
 const cfg = loadConfig({
   WEB_ORIGIN: WEB, PUBLIC_URL: 'http://localhost:4000', OIDC_ISSUER: 'http://idp.test/realms/torre',
   OIDC_CLIENT_ID: 'torre-bff', OIDC_CLIENT_SECRET: 'x', SESSION_SECRET: 'k'.repeat(40), COOKIE_SECURE: 'false',
-  TELEMETRY_URL: 'http://telemetry', INVENTORY_URL: 'http://inventory', ORDERS_URL: 'http://orders', AUDIT_URL: 'http://audit',
+  TELEMETRY_URL: 'http://telemetry', INVENTORY_URL: 'http://inventory', ORDERS_URL: 'http://orders', YARD_URL: 'http://yard', AUDIT_URL: 'http://audit',
   SIMULATOR_URL: 'http://simulator', SIMULATOR_CONTROL_SECRET: 's', KAFKA_BROKERS: 'kafka:9092', LOG_LEVEL: 'silent',
 });
 
@@ -40,6 +42,9 @@ async function setup(roles: Role[]) {
     request: async (_base, path, init): Promise<UpstreamResult> => {
       calls.push({ path, body: init.body, token: init.token });
       if (path === `/holds/${HOLD}`) return { status: 200, body: { hold: { id: HOLD, excursionId: EXCURSION } } };
+      if (path === '/visits' || /^\/(visits|suggestions)\/.+\/(call|step|decision)$/.test(path)) {
+        return { status: 200, body: { visit: { visitId: VISIT, visitCode: 'VIS-000042', vehicleCode: 'CAM-107', dockCode: 'DOCA-02' } } };
+      }
       return { status: 200, body: { ok: true } };
     },
   };
@@ -164,6 +169,79 @@ test('liberação sem justificativa válida é recusada e registrada como falha'
   assert.ok(!calls.some((c) => c.path.endsWith('/decision')));
 });
 
+test('pátio: a decisão vai com o token da pessoa e fica na linha do tempo da permanência', async () => {
+  const { app, published, calls } = await setup(['operator']);
+  const { cookie, csrf } = await login(app);
+  const send = (url: string, payload: object) => post(app, url, cookie.value, csrf, payload);
+  const cases: [string, object, string, object, string, { kind: string; id: string }][] = [
+    [`/api/yard/suggestions/${SUGGESTION}/decision`, { decision: 'APPROVED' }, `/suggestions/${SUGGESTION}/decision`,
+      { decision: 'APPROVED', justification: '' }, 'dock.approve', { kind: 'SUGGESTION', id: SUGGESTION }],
+    [`/api/yard/suggestions/${SUGGESTION}/decision`, { decision: 'REFUSED', justification: ' Equipe da doca no intervalo. ' }, `/suggestions/${SUGGESTION}/decision`,
+      { decision: 'REFUSED', justification: 'Equipe da doca no intervalo.' }, 'dock.refuse', { kind: 'SUGGESTION', id: SUGGESTION }],
+    [`/api/yard/visits/${VISIT}/call`, { dockCode: 'DOCA-02' }, `/visits/${VISIT}/call`,
+      { dockCode: 'DOCA-02', justification: '' }, 'dock.call', { kind: 'VISIT', id: VISIT }],
+    [`/api/yard/visits/${VISIT}/step`, { step: 'RELEASED', justification: 'Leitor da doca sem sinal.' }, `/visits/${VISIT}/step`,
+      { step: 'RELEASED', dockCode: '', justification: 'Leitor da doca sem sinal.' }, 'visit.step', { kind: 'VISIT', id: VISIT }],
+  ];
+  for (const [url, payload, path, sent, action, target] of cases) {
+    const r = await send(url, payload);
+    assert.equal(r.statusCode, 200, `${url}: ${r.body}`);
+    assert.deepEqual([calls.at(-1)?.path, calls.at(-1)?.body, calls.at(-1)?.token], [path, sent, 'at-operator']);
+    const ev = published.at(-1);
+    assert.deepEqual([ev?.data.action, ev?.data.outcome, ev?.data.target, ev?.correlationid], [action, 'ALLOWED', target, VISIT]);
+    assert.equal(ev?.data.reason, 'VIS-000042 · CAM-107 · DOCA-02');
+  }
+});
+
+test('pátio: chegada registrada à mão; placa e campo a mais não entram', async () => {
+  const { app, published, calls } = await setup(['operator']);
+  const { cookie, csrf } = await login(app);
+  const good = {
+    vehicleCode: 'CAM-107', vehicleType: 'CARRETA', capacityKg: 30000, refrigerated: false, operation: 'UNLOAD',
+    carrierCode: 'TRN-01', ownerId: 'DEP-ALFA', orderNumber: '', justification: 'Leitor da portaria sem sinal.',
+  };
+  assert.equal((await post(app, '/api/yard/visits', cookie.value, csrf, good)).statusCode, 200);
+  assert.deepEqual(calls.at(-1), { path: '/visits', body: good, token: 'at-operator' });
+  assert.deepEqual([published.at(-1)?.data.action, published.at(-1)?.subject, published.at(-1)?.correlationid], ['visit.checkin', 'CAM-107', VISIT]);
+  const before = calls.length;
+  for (const bad of [{ vehicleCode: 'ABC1D23' }, { capacityKg: '30000' }, { capacityKg: 499 }, { refrigerated: 'não' }, { operation: 'PASSEIO' },
+    { orderNumber: 'PED-1; DROP TABLE' }, { justification: '' }, { driver: 'Nome de Pessoa' }]) {
+    const r = await post(app, '/api/yard/visits', cookie.value, csrf, { ...good, ...bad });
+    assert.equal(r.statusCode, 400, JSON.stringify(bad));
+    assert.equal(published.at(-1)?.data.outcome, 'FAILED');
+  }
+  assert.equal(calls.length, before, 'nada inválido chega ao serviço');
+});
+
+test('pátio: a qualidade só lê; bloquear doca é da gestão; toda negativa fica na trilha', async () => {
+  const quality = await setup(['quality']);
+  const q = await login(quality.app);
+  for (const url of ['/api/yard', '/api/yard/visits?status=DEPARTED&limit=10', `/api/yard/visits/${VISIT}`, '/api/yard/report?hours=24']) {
+    assert.equal((await quality.app.inject({ method: 'GET', url, cookies: { torre_session: q.cookie.value } })).statusCode, 200, url);
+  }
+  assert.deepEqual(quality.calls.map((c) => c.path), ['/yard', '/visits?status=DEPARTED&limit=10', `/visits/${VISIT}`, '/report?hours=24']);
+  const read = quality.calls.length;
+  for (const [url, payload] of [[`/api/yard/visits/${VISIT}/call`, { dockCode: 'DOCA-02' }], ['/api/yard/visits', {}],
+    [`/api/yard/suggestions/${SUGGESTION}/decision`, { decision: 'APPROVED' }], ['/api/yard/docks/DOCA-02/status', { status: 'BLOCKED' }]] as const) {
+    assert.equal((await post(quality.app, url, q.cookie.value, q.csrf, payload)).statusCode, 403, url);
+    assert.equal(quality.published.at(-1)?.data.outcome, 'DENIED');
+  }
+  assert.equal(quality.calls.length, read, 'tentativa negada não chega ao serviço');
+
+  const block = { status: 'BLOCKED', justification: 'Niveladora em manutenção.' };
+  const operator = await setup(['operator']);
+  const o = await login(operator.app);
+  assert.equal((await post(operator.app, '/api/yard/docks/DOCA-02/status', o.cookie.value, o.csrf, block)).statusCode, 403);
+  const manager = await setup(['manager']);
+  const m = await login(manager.app);
+  assert.equal((await post(manager.app, '/api/yard/docks/DOCA-02/status', m.cookie.value, m.csrf, block)).statusCode, 200);
+  assert.deepEqual(manager.calls.at(-1)?.body, block);
+  assert.deepEqual([manager.published.at(-1)?.data.action, manager.published.at(-1)?.data.target], ['dock.block', { kind: 'DOCK', id: 'DOCA-02' }]);
+  for (const url of ['/api/yard/visits?status=TODOS', '/api/yard/visits?limit=5000', '/api/yard/report?hours=99999', '/api/yard?x=1']) {
+    assert.equal((await manager.app.inject({ method: 'GET', url, cookies: { torre_session: m.cookie.value } })).statusCode, 400, url);
+  }
+});
+
 test('parâmetros fora do padrão não chegam aos serviços', async () => {
   const { app, calls } = await setup(['manager']);
   const { cookie } = await login(app);
@@ -234,6 +312,11 @@ const SERVICE_ANSWERS: Record<string, unknown> = {
       ownerName: 'Depositante Sigiloso', positionCode: 'CF01-A-01', quantity: 10, status: 'OPEN', decision: null,
     })),
   },
+  '/yard': {
+    totals: { inYard: 7, waiting: 4, atRisk: 2, exceeded: 1, cargoHeld: 1, freeDocks: 1, docks: 3, excessCents: 30000, fromArrivalCents: 67500, centsPerHour: 7500 },
+    visits: [{ visitId: VISIT, vehicleCode: 'CAM-SIGILO', carrierName: 'Transportadora Sigilosa', excessCents: 30000 }],
+    docks: [{ code: 'DOCA-SIGILO', status: 'BLOCKED', reason: 'Motivo sigiloso' }], suggestions: [],
+  },
   '/orders?status=BLOCKED': {
     orders: [{ orderId: 'aa8b5c3a-0e4f-4071-9c32-333333333301', orderNumber: 'PED-SIGILO-1', status: 'BLOCKED', city: 'Cidade Sigilosa', lines: [] }],
   },
@@ -278,7 +361,8 @@ test('modo TV: sem login, só zonas, temperaturas, status e contadores; nada de 
   assert.equal(r.headers['cache-control'], 'no-store');
   assert.equal(r.headers['access-control-allow-origin'], WEB);
   const snap = r.json();
-  assert.deepEqual(Object.keys(snap).sort(), ['at', 'listCap', 'totals', 'zones']);
+  assert.deepEqual(Object.keys(snap).sort(), ['at', 'listCap', 'totals', 'yard', 'zones']);
+  assert.deepEqual(snap.yard, { inYard: 7, waiting: 4, atRisk: 2, exceeded: 1, freeDocks: 1, docks: 3 }, 'contadores, sem valor em dinheiro');
   assert.deepEqual(snap.totals, { openExcursions: 1, quarantinedLots: 3, blockedOrders: 1, sensorsWithoutSignal: 2 });
   assert.equal(snap.zones.length, 2, 'zona com código inválido fica de fora');
   const [cf01, seca] = snap.zones;
@@ -289,10 +373,11 @@ test('modo TV: sem login, só zonas, temperaturas, status e contadores; nada de 
   });
   assert.equal(seca.temperatureC, null, 'sem sinal não há temperatura');
   assert.deepEqual(seca.sensors, { ok: 0, noSignal: 2 });
-  for (const secret of [EXCURSION, SENSOR_UUID, 'cf01-s1', 'LOTE-SIGILO', 'Depositante', 'PED-SIGILO', 'Cidade Sigilosa', 'CF01-A-01', 'script', 'farma-2-8']) {
+  for (const secret of [EXCURSION, SENSOR_UUID, 'cf01-s1', 'LOTE-SIGILO', 'Depositante', 'PED-SIGILO', 'Cidade Sigilosa', 'CF01-A-01', 'script', 'farma-2-8',
+    VISIT, 'CAM-SIGILO', 'Sigilosa', 'DOCA-SIGILO', 'sigiloso', '30000', '67500']) {
     assert.ok(!r.body.includes(secret), `vazou ${secret}`);
   }
-  assert.deepEqual(calls.map((c) => c.path).sort(), ['/holds?status=OPEN', '/orders?status=BLOCKED', '/zones']);
+  assert.deepEqual(calls.map((c) => c.path).sort(), ['/holds?status=OPEN', '/orders?status=BLOCKED', '/yard', '/zones']);
   assert.ok(calls.every((c) => c.token === 'svc-viewer'), 'só o token da conta de serviço');
 });
 
@@ -304,7 +389,7 @@ test('modo TV: parâmetro recusado, cache de 3 s para todas as telas, limite de 
   for (let i = 0; i < 125; i++) codes.push((await app.inject({ method: 'GET', url: '/tv/snapshot' })).statusCode);
   assert.equal(codes.filter((c) => c === 200).length, 118, codes.join(','));
   assert.ok(codes.slice(118).every((c) => c === 429), codes.join(','));
-  assert.equal(calls.length, 3, 'uma leitura por serviço dentro de 3 s, para quantas telas houver');
+  assert.equal(calls.length, 4, 'uma leitura por serviço dentro de 3 s, para quantas telas houver');
   assert.equal(serviceTokens(), 1);
 });
 
@@ -313,4 +398,12 @@ test('modo TV: falha de um serviço vira 503 sem detalhe interno', async () => {
   const r = await app.inject({ method: 'GET', url: '/tv/snapshot' });
   assert.equal(r.statusCode, 503);
   assert.deepEqual(r.json(), { error: 'dados indisponíveis no momento' });
+});
+
+test('modo TV: pátio fora do ar não esconde as câmaras', async () => {
+  const { app } = await setupTv((path) => (path === '/yard' ? { status: 502, body: { error: 'serviço indisponível' } } : { status: 200, body: SERVICE_ANSWERS[path] }));
+  const r = await app.inject({ method: 'GET', url: '/tv/snapshot' });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.json().yard, null);
+  assert.equal(r.json().zones.length, 2);
 });

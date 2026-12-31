@@ -32,9 +32,10 @@ def test_counts_match_specification(seed):
 def test_everything_is_marked_fictitious(seed):
     assert "fictício" in seed["meta"]["description"]
     assert "fictício" in seed["site"]["name"]
-    for owner in seed["owners"]:
-        assert "fictíci" in owner["name"], owner["name"]
+    for named in seed["owners"] + seed["yard"]["carriers"]:
+        assert "fictíci" in named["name"], named["name"]
     assert "IBGE" in seed["meta"]["publicData"]
+    assert "Lei 11.442/2007" in seed["meta"]["publicData"]
 
 
 def test_destinations_are_real_municipalities_with_ibge_code(seed):
@@ -77,6 +78,53 @@ def test_identifiers_match_the_event_contracts(seed):
         assert matches("dockCode", order["dockCode"])
     assert len({p["code"] for p in seed["positions"]}) == len(seed["positions"])
     assert len({lot["number"] for lot in seed["lots"]}) == len(seed["lots"])
+
+
+def test_waiting_rule_is_the_one_published_and_dated(seed):
+    """Lei 11.442/2007, art. 11, § 5, with the amounts of ANTT's technical notes 3335/2025 and 4102/2026."""
+    rules = {r["validFrom"]: r for r in seed["yard"]["waitingRules"]}
+    assert {d: (r["freeMinutes"], r["centsPerTonneHour"]) for d, r in rules.items()} == {
+        "2025-04-14": (300, 241), "2026-04-14": (300, 250)}
+    assert all("Lei 11.442/2007" in r["source"] and "ANTT" in r["source"] for r in rules.values())
+
+
+def test_yard_is_consistent(seed):
+    yard = seed["yard"]
+    types = {t["code"]: t for t in yard["vehicleTypes"]}
+    carriers = {c["code"] for c in yard["carriers"]}
+    assert len(types) == len(yard["vehicleTypes"]) and all(matches("vehicleType", t) for t in types)
+    assert all(matches("carrierCode", c) for c in carriers)
+    codes = [v["code"] for v in yard["vehicles"]]
+    assert len(set(codes)) == len(codes) and all(matches("vehicleCode", c) for c in codes)
+    for v in yard["vehicles"]:
+        assert v["type"] in types and v["carrierCode"] in carriers
+        # No plate, driver or document: only what the yard needs.
+        assert set(v) == {"code", "type", "refrigerated", "carrierCode", "operation", "ownerId", "orderNumber"}
+    # Every operation fits inside the legal waiting time, or the warning would never be useful.
+    for t in types.values():
+        assert t["operationMinutes"] + yard["policy"]["warnBeforeMinutes"] < 300, t
+    readers = [d["readerId"] for d in seed["docks"]] + [g["id"] for g in yard["gates"]]
+    assert len(set(readers)) == len(readers) and all(matches("sensorId", r) for r in readers)
+    assert not set(readers) & {s["id"] for s in seed["sensors"]}, "leitor e sensor com a mesma credencial"
+
+
+def test_every_order_has_a_truck_and_a_dock_that_can_take_it(seed):
+    """A refrigerated order needs a refrigerated truck and is planned for a refrigerated dock."""
+    cold_docks = {d["code"] for d in seed["docks"] if d["refrigerated"]}
+    cold_products = {p["sku"] for p in seed["products"] if p["storageCondition"].startswith("REFRIGERATED")}
+    assert cold_docks and len(cold_docks) < len(seed["docks"])
+    cold = {o["number"]: any(line["productSku"] in cold_products for line in o["lines"]) for o in seed["orders"]}
+    assert set(cold.values()) == {True, False}, "faltam pedidos refrigerados ou secos"
+    for o in seed["orders"]:
+        assert (o["dockCode"] in cold_docks) == cold[o["number"]], o["number"]
+    owner = {o["number"]: o["ownerId"] for o in seed["orders"]}
+    loading = [v for v in seed["yard"]["vehicles"] if v["operation"] == "LOAD"]
+    assert loading and len({v["orderNumber"] for v in loading}) == len(loading), "dois caminhões para o mesmo pedido"
+    for v in seed["yard"]["vehicles"]:
+        assert v["operation"] in ("LOAD", "UNLOAD")
+        assert (v["orderNumber"] is not None) == (v["operation"] == "LOAD"), v
+        if v["orderNumber"]:
+            assert owner[v["orderNumber"]] == v["ownerId"] and cold[v["orderNumber"]] == v["refrigerated"], v
 
 
 def test_products_only_stored_in_compatible_zones(seed):

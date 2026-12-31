@@ -14,9 +14,9 @@ from collections import Counter
 import pytest
 from kafka import KafkaProducer
 
-from helpers import (KAFKA, EventWatch, act, ago, assert_matches_contract, balances, create_order, excursion_opened_event,
-                     flags, holds, log, lot_movements, new_ready_order, order, orders_get, produce, release_holds_of,
-                     release_open_holds, utc, wait_until)
+from helpers import (KAFKA, EventWatch, act, ago, assert_matches_contract, balances, create_order,
+                     excursion_opened_event, flags, holds, inject_excursion, log, lot_movements, new_ready_order, order,
+                     orders_get, produce, release_holds_of, release_open_holds, utc, wait_until)
 
 pytestmark = pytest.mark.acceptance
 
@@ -31,13 +31,6 @@ def status_of(order_id: str) -> str:
 
 def shipments_of(order_id: str, lot_id: str) -> list[dict]:
     return [m for m in lot_movements(lot_id) if m["type"] == "SHIPMENT" and m["referenceId"] == order_id]
-
-
-def inject_excursion(zone_code: str, **kw) -> str:
-    ev = excursion_opened_event(zone_code, **kw)
-    assert_matches_contract(ev, zone_code)
-    produce("telemetry.events.v1", zone_code, json.dumps(ev).encode())
-    return ev["data"]["excursionId"]
 
 
 def assert_balances_consistent(zone_code: str | None = None) -> None:

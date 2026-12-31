@@ -18,8 +18,9 @@ Uma tela sem login não pode virar porta para o resto. Ela não pode:
 2. **Só o que uma TV precisa mostrar.**
    - Por zona: código, nome, status, temperatura média dos sensores com sinal, faixa, início e pico da excursão aberta, quantos sensores têm sinal e quantos estão sem sinal, e quantos lotes estão em quarentena.
    - Quatro totais: excursões abertas, lotes em quarentena, pedidos bloqueados e sensores sem sinal.
+   - Do pátio (Etapa 9, [0023](0023-patio-e-docas.md)), só contadores: caminhões no pátio, aguardando doca, perto do limite de espera, acima do limite, docas livres e total de docas. Se o serviço do pátio não responder, a tela avisa e as câmaras continuam.
    - Cada campo é montado de novo no BFF. Nada do que os serviços respondem passa direto.
-   - Ficam de fora: identificadores, nomes de pessoas, números de lote e de pedido, posições, depositantes, sensores e a trilha de auditoria.
+   - Ficam de fora: identificadores, nomes de pessoas, números de lote e de pedido, posições, depositantes, sensores, códigos de caminhão e de doca, transportadoras, valores em reais e a trilha de auditoria.
 3. **Sem parâmetro, sem cookie e sem cache no navegador.**
    - Qualquer parâmetro na URL recebe 400.
    - A resposta não cria cookie e vem com `Cache-Control: no-store`.
@@ -27,11 +28,11 @@ Uma tela sem login não pode virar porta para o resto. Ela não pode:
 4. **Uma leitura dos serviços a cada 3 s**, compartilhada por todas as telas abertas, e no máximo 120 requisições por minuto por endereço. A tela pede o resumo a cada 5 s e avisa quando o dado fica mais de 20 s sem atualização.
 5. **Conta de serviço com perfil próprio.**
    - O BFF lê os serviços com a conta de serviço do cliente `torre-bff` (credenciais de cliente). A conta tem um único perfil, `viewer`.
-   - Os serviços aceitam `viewer` em três leituras: `GET /zones` (telemetria), `GET /holds` (estoque) e `GET /orders` (pedidos). Todo o resto responde 403, inclusive a trilha de auditoria.
+   - Os serviços aceitam `viewer` em quatro leituras: `GET /zones` (telemetria), `GET /holds` (estoque), `GET /orders` (pedidos) e `GET /yard` (pátio). Todo o resto responde 403, inclusive a trilha de auditoria.
    - O gRPC do estoque continua aceitando só o serviço de pedidos.
    - O BFF se recusa a usar a conta se ela vier com perfil do painel (`operator`, `quality` ou `manager`).
    - Um token com `viewer` não abre sessão no painel, que só aceita os três perfis.
-6. **As leituras dos serviços passam a exigir perfil.** Antes, estoque, pedidos e telemetria aceitavam leitura de qualquer token emitido para o painel. Agora exigem um dos três perfis, ou `viewer` nas três leituras acima. Um usuário sem perfil, que já não entrava no painel, também não lê os serviços.
+6. **As leituras dos serviços passam a exigir perfil.** Antes, estoque, pedidos e telemetria aceitavam leitura de qualquer token emitido para o painel. Agora exigem um dos três perfis, ou `viewer` nas quatro leituras acima. Um usuário sem perfil, que já não entrava no painel, também não lê os serviços.
 7. **Desligado por padrão (`TV_MODE=false`).** O compose local liga, porque é a demonstração. Fora dele, precisa ser ligado de propósito.
 
 ## Consequências

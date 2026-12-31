@@ -14,8 +14,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"torre.example/services/internal/platform"
 )
 
 const (
@@ -112,13 +113,9 @@ func (in *Ingest) Handle(ctx context.Context, topic string, body []byte) error {
 	if errors.As(err, &rej) {
 		in.Rejected.Add(1)
 		in.Log.Warn("leitura recusada", "topic", topic, "reason", rej.reason)
-		payload := string(body)
-		if len(payload) > 1024 {
-			payload = payload[:1024]
-		}
 		_, dbErr := in.Pool.Exec(ctx,
 			`INSERT INTO rejected_readings (topic, reason, payload) VALUES ($1, $2, $3)`,
-			truncate(topic, 256), rej.reason, strings.ToValidUTF8(payload, "?"))
+			platform.Printable([]byte(topic), 256), platform.Printable([]byte(rej.reason), 300), platform.Printable(body, 1024))
 		return dbErr
 	}
 	if err != nil {
@@ -147,71 +144,4 @@ func (in *Ingest) Handle(ctx context.Context, topic string, body []byte) error {
 	}
 	in.mu.Unlock()
 	return nil
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
-}
-
-// MQTTConfig comes from environment variables. The session is persistent (clean session off) and
-// messages are acknowledged only after they are stored: unacknowledged QoS 1 messages are
-// redelivered after a restart, so SIGTERM loses nothing.
-type MQTTConfig struct {
-	URL, Username, Password, ClientID string
-}
-
-func ConnectMQTT(ctx context.Context, cfg MQTTConfig, in *Ingest, log *slog.Logger) mqtt.Client {
-	handler := func(_ mqtt.Client, msg mqtt.Message) {
-		backoff := 200 * time.Millisecond
-		for {
-			hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			err := in.Handle(hctx, msg.Topic(), msg.Payload())
-			cancel()
-			if err == nil {
-				msg.Ack()
-				return
-			}
-			if ctx.Err() != nil {
-				return // shutting down: not acknowledged, the broker redelivers it
-			}
-			log.Warn("gravação da leitura falhou; nova tentativa", "err", err, "espera", backoff)
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(backoff):
-			}
-			backoff = min(backoff*2, 5*time.Second)
-		}
-	}
-	opts := mqtt.NewClientOptions().
-		AddBroker(cfg.URL).
-		SetClientID(cfg.ClientID).
-		// Queued messages of a resumed session can arrive before Subscribe returns: the default
-		// handler is the same, so none is dropped.
-		SetDefaultPublishHandler(handler).
-		SetUsername(cfg.Username).
-		SetPassword(cfg.Password).
-		SetCleanSession(false).
-		SetAutoAckDisabled(true).
-		SetOrderMatters(true).
-		SetKeepAlive(30 * time.Second).
-		SetAutoReconnect(true).
-		SetConnectRetry(true).
-		SetConnectRetryInterval(2 * time.Second).
-		SetMaxReconnectInterval(10 * time.Second).
-		SetOnConnectHandler(func(c mqtt.Client) {
-			log.Info("MQTT conectado", "broker", cfg.URL)
-			if t := c.Subscribe(SubscribeTopic, 1, nil); t.WaitTimeout(10*time.Second) && t.Error() != nil {
-				log.Error("assinatura MQTT falhou", "err", t.Error())
-			}
-		}).
-		SetConnectionLostHandler(func(_ mqtt.Client, err error) {
-			log.Warn("conexão MQTT perdida", "err", err)
-		})
-	client := mqtt.NewClient(opts)
-	client.Connect() // with ConnectRetry the token completes only when connected; readiness reports it
-	return client
 }

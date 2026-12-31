@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { EVENT_LABEL, SENSOR_STATUS, SIM_COMMANDS, ZONE_STATUS, fmtDuration, fmtTemp, fmtTime } from '@/lib/labels';
-import { useData, useTorre } from '../providers';
+import { SENSOR_STATUS, SIM_COMMANDS, ZONE_STATUS, fmtDuration, fmtTemp, fmtTime } from '@/lib/labels';
+import { Feed } from '../feed';
+import { useData } from '../providers';
+import { Simulator } from '../simulator';
 import { Badge, Icon, Loading, Notice, Panel, RangeGauge, Sparkline, Stat } from '../ui';
 
 function zoneTemp(zone) {
@@ -76,7 +77,7 @@ function ZoneCard({ zone, openHolds }) {
       </ul>
       <footer>
         <span>
-          <Icon name="lock" /> {openHolds} lote(s) em quarentena
+          <Icon name="lock" /> {openHolds === undefined ? 'quarentena: sem resposta do estoque' : `${openHolds} lote(s) em quarentena`}
         </span>
         <Link href={`/zonas/${zone.code}`}>Gráfico da zona</Link>
       </footer>
@@ -84,83 +85,39 @@ function ZoneCard({ zone, openHolds }) {
   );
 }
 
-function Simulator() {
-  const { api, can } = useTorre();
-  const [message, setMessage] = useState(null);
-  if (!can('manager')) return null;
-  const run = async (c) => {
-    setMessage(null);
-    try {
-      const r = await api.post('/api/simulator/commands', c.target ? { command: c.command, target: c.target } : { command: c.command });
-      setMessage({ tone: 'ok', text: `Simulador: ${r.message}` });
-    } catch (err) {
-      setMessage({ tone: 'crit', text: err.message });
-    }
-  };
-  return (
-    <Panel title="Simulador do galpão (só gestão)">
-      <p className="muted small">
-        Galpão e sensores são simulados. Serviços, eventos, bloqueios e trilha são reais.
-      </p>
-      <div className="buttons">
-        {SIM_COMMANDS.map((c) => (
-          <button key={c.label} type="button" onClick={() => run(c)}>
-            {c.label}
-          </button>
-        ))}
-      </div>
-      {message ? (
-        <Notice tone={message.tone} icon={message.tone === 'ok' ? 'check' : 'alert'}>
-          {message.text}
-        </Notice>
-      ) : null}
-    </Panel>
-  );
-}
-
-function eventTone(type) {
-  if (/excursion\.opened|shipment\.flagged|dlq/.test(type)) return 'crit';
-  if (/quarantine\.applied|sensor|divergence/.test(type)) return 'warn';
-  if (/excursion\.closed|decided/.test(type)) return 'ok';
-  return 'info';
-}
-
-function eventIcon(type) {
-  if (type.includes('excursion')) return 'thermo';
-  if (type.includes('quarantine')) return 'lock';
-  if (type.includes('orders')) return 'truck';
-  if (type.includes('audit')) return 'shield';
-  if (type.includes('sensor')) return 'nosignal';
-  if (type.includes('movement')) return 'box';
-  return 'info';
-}
-
 const STEP_TONE = { idle: 'muted', active: 'crit', wait: 'warn', done: 'ok' };
 
-/** The incident as a chain: each step reads the state the services report now. */
+const SILENT = { state: 'idle', text: 'sem resposta do serviço' };
+
+/** The incident as a chain: each step reads the state the services report now. Undefined: no answer yet. */
 function IncidentFlow({ zones, holds, blocked }) {
-  const out = zones.filter((z) => z.status === 'OUT_OF_RANGE' || z.status === 'EXCURSION');
-  const exc = zones.filter((z) => z.openExcursion);
+  const out = (zones ?? []).filter((z) => z.status === 'OUT_OF_RANGE' || z.status === 'EXCURSION');
+  const exc = (zones ?? []).filter((z) => z.openExcursion);
   const steps = [
     {
       title: 'Temperatura', icon: 'thermo', state: out.length ? 'active' : 'done',
       text: out.length ? `${out.map((z) => z.code).join(', ')} fora da faixa` : 'todas as zonas na faixa',
+      ...(zones ? {} : SILENT),
     },
     {
       title: 'Excursão', icon: 'stop', state: exc.length ? 'active' : 'idle',
       text: exc.length ? `aberta em ${exc.map((z) => z.code).join(', ')}` : 'nenhuma aberta',
+      ...(zones ? {} : SILENT),
     },
     {
       title: 'Quarentena', icon: 'lock', state: holds ? 'wait' : 'idle',
       text: holds ? `${holds} saldo(s) bloqueados` : 'nenhum saldo bloqueado',
+      ...(holds === undefined ? SILENT : {}),
     },
     {
       title: 'Pedidos', icon: 'truck', state: blocked ? 'active' : 'idle',
       text: blocked ? `${blocked} retido(s) antes da expedição` : 'nenhum retido',
+      ...(blocked === undefined ? SILENT : {}),
     },
     {
       title: 'Qualidade', icon: 'check', state: holds ? 'wait' : 'done',
       text: holds ? 'decisão pendente, com justificativa' : 'nada pendente', href: '/quarentena',
+      ...(holds === undefined ? SILENT : {}),
     },
     { title: 'Auditoria', icon: 'shield', state: 'done', text: 'cada passo em cadeia SHA-256', href: '/auditoria' },
   ];
@@ -190,24 +147,10 @@ function IncidentFlow({ zones, holds, blocked }) {
   );
 }
 
-function Feed() {
-  const { feed } = useTorre();
-  const items = feed.filter((e) => e.type !== 'torre.telemetry.zone.snapshot.v1').slice(0, 12);
-  return (
-    <Panel title="Eventos ao vivo">
-      {items.length === 0 ? <p className="muted">Nenhum evento desde que a tela abriu.</p> : null}
-      <ol className="feed">
-        {items.map((e) => (
-          <li key={e.id} className={`feed-${eventTone(e.type)}`}>
-            <span className="mono small">{fmtTime(e.time)}</span>
-            <span>
-              <Icon name={eventIcon(e.type)} /> {EVENT_LABEL[e.type] ?? e.type}
-            </span>
-            <span className="muted small mono">{e.subject}</span>
-          </li>
-        ))}
-      </ol>
-    </Panel>
+/** A counter read from a service. Without an answer it is unknown, never zero: silence is not good news. */
+function Count({ value, tone, icon, ...rest }) {
+  return value === undefined ? <Stat {...rest} value="—" tone="muted" icon="nosignal" /> : (
+    <Stat {...rest} value={value} tone={value ? tone : 'ok'} icon={value ? icon : 'check'} />
   );
 }
 
@@ -215,32 +158,36 @@ export default function TorrePage() {
   const zones = useData('/api/zones', { on: ['torre.telemetry.'], intervalMs: 5000 });
   const holds = useData('/api/holds?status=OPEN', { on: ['torre.inventory.'] });
   const orders = useData('/api/orders?status=BLOCKED', { on: ['torre.orders.', 'torre.inventory.'] });
-  const list = zones.data?.zones ?? [];
-  const openHolds = holds.data?.holds ?? [];
-  const excursions = list.filter((z) => z.openExcursion).length;
-  const noSignal = list.flatMap((z) => z.sensors).filter((s) => s.status !== 'OK').length;
-  const blocked = orders.data?.orders?.length ?? 0;
+  const list = zones.data?.zones;
+  const openHolds = holds.data?.holds;
+  const blocked = orders.data?.orders?.length;
+  const silent = [zones.error && 'telemetria', holds.error && 'estoque', orders.error && 'pedidos'].filter(Boolean);
   return (
     <>
       <h1>Torre</h1>
       <div className="stats">
-        <Stat label="excursões abertas" value={excursions} tone={excursions ? 'crit' : 'ok'} icon={excursions ? 'stop' : 'check'} />
-        <Stat label="lotes em quarentena" value={openHolds.length} tone={openHolds.length ? 'warn' : 'ok'} icon="lock" href="/quarentena" />
-        <Stat label="pedidos bloqueados" value={blocked} tone={blocked ? 'crit' : 'ok'} icon="lock" href="/pedidos?status=BLOCKED" />
-        <Stat label="sensores sem sinal" value={noSignal} tone={noSignal ? 'warn' : 'ok'} icon={noSignal ? 'nosignal' : 'check'} />
+        <Count label="excursões abertas" value={list?.filter((z) => z.openExcursion).length} tone="crit" icon="stop" />
+        <Count label="lotes em quarentena" value={openHolds?.length} tone="warn" icon="lock" href="/quarentena" />
+        <Count label="pedidos bloqueados" value={blocked} tone="crit" icon="lock" href="/pedidos?status=BLOCKED" />
+        <Count label="sensores sem sinal" value={list?.flatMap((z) => z.sensors).filter((s) => s.status !== 'OK').length} tone="warn" icon="nosignal" />
       </div>
-      <IncidentFlow zones={list} holds={openHolds.length} blocked={blocked} />
-      <Loading error={zones.error} loading={zones.loading && !zones.data}>
+      {silent.length ? (
+        <Notice tone="warn" icon="alert">
+          Sem resposta de: {silent.join(', ')}. Os números desses serviços podem estar desatualizados; nova tentativa em instantes.
+        </Notice>
+      ) : null}
+      <IncidentFlow zones={list} holds={openHolds?.length} blocked={blocked} />
+      <Loading of={zones}>
         <div className="zones">
-          {list.map((z) => (
-            <ZoneCard key={z.code} zone={z} openHolds={openHolds.filter((h) => h.zoneCode === z.code).length} />
+          {list?.map((z) => (
+            <ZoneCard key={z.code} zone={z} openHolds={openHolds?.filter((h) => h.zoneCode === z.code).length} />
           ))}
         </div>
         {zones.data?.notice ? <p className="muted small">{zones.data.notice}</p> : null}
       </Loading>
       <div className="two">
         <Feed />
-        <Simulator />
+        <Simulator title="Simulador do galpão (só gestão)" commands={SIM_COMMANDS} />
       </div>
     </>
   );

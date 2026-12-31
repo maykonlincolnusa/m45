@@ -32,6 +32,7 @@ export interface Config {
     telemetry: string;
     inventory: string;
     orders: string;
+    yard: string;
     audit: string;
     simulator: string;
   };
@@ -123,6 +124,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
       telemetry: e.required('TELEMETRY_URL'),
       inventory: e.required('INVENTORY_URL'),
       orders: e.required('ORDERS_URL'),
+      yard: e.required('YARD_URL'),
       audit: e.required('AUDIT_URL'),
       simulator: e.required('SIMULATOR_URL'),
     },

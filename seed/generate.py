@@ -1,4 +1,4 @@
-"""Deterministic generator for seed/warehouse.json (fictitious warehouse, Phase 1).
+"""Deterministic generator for seed/warehouse.json (fictitious warehouse and yard).
 
 Every name here is invented. Dates are stored as day offsets relative to load time,
 so the demonstration works on any day. Run in a container:
@@ -75,7 +75,56 @@ SENSORS = [
     {"id": "seca-s2", "zoneCode": "SECA", "calibrationDueInDays": 90},
 ]
 
-DOCKS = [{"code": f"DOCA-0{i}", "name": f"Doca {i}"} for i in (1, 2, 3)]
+# Dock 1 opens to the refrigerated antechamber. readerId is the MQTT username of the dock's vehicle reader.
+DOCKS = [{"code": f"DOCA-0{i}", "name": f"Doca {i}", "refrigerated": i == 1, "readerId": f"doca-0{i}"}
+         for i in (1, 2, 3)]
+
+# Capacity is what the law uses to calculate the waiting time. The minutes are demonstration parameters.
+VEHICLE_TYPES = [
+    {"code": "VUC", "name": "VUC", "capacityKg": 3_000, "operationMinutes": 30},
+    {"code": "TOCO", "name": "Toco", "capacityKg": 6_000, "operationMinutes": 45},
+    {"code": "TRUCK", "name": "Truck", "capacityKg": 14_000, "operationMinutes": 60},
+    {"code": "CARRETA", "name": "Carreta", "capacityKg": 30_000, "operationMinutes": 90},
+    {"code": "BITREM", "name": "Bitrem", "capacityKg": 38_000, "operationMinutes": 120},
+]
+
+CARRIERS = [
+    {"code": "TRN-01", "name": "Transportes Exemplo Norte (fictícia)"},
+    {"code": "TRN-02", "name": "Transportes Exemplo Sul (fictícia)"},
+    {"code": "TRN-03", "name": "Transportes Exemplo Litoral (fictícia)"},
+]
+
+# Real legal rule: Lei 11.442/2007, art. 11, §§ 5 to 8. ANTT publishes the amount per tonne-hour, corrected
+# every year by the INPC. Each amount keeps its date: a stay uses the rule in force on its arrival.
+# Sources, consulted on 2026-12-31:
+#   https://www2.camara.leg.br/legin/fed/lei/2007/lei-11442-5-janeiro-2007-549026-normaatualizada-pl.pdf
+#   https://www.gov.br/antt/pt-br/assuntos/cargas/carga-descarga/sei_41736493_nota_tecnica___antt_4102.pdf
+WAITING_RULES = [
+    {"validFrom": "2025-04-14", "freeMinutes": 300, "centsPerTonneHour": 241,
+     "source": "Lei 11.442/2007, art. 11, §§ 5 a 8; valor da ANTT (Nota Técnica 3335/2025)"},
+    {"validFrom": "2026-04-14", "freeMinutes": 300, "centsPerTonneHour": 250,
+     "source": "Lei 11.442/2007, art. 11, §§ 5 a 8; valor da ANTT (Nota Técnica 4102/2026)"},
+]
+
+# Fleet of the simulator, in order of arrival: type, refrigerated cargo, carrier, what it comes to do and for
+# which owner. The code belongs to the site: no plate, driver or document anywhere.
+VEHICLES = [
+    ("CARRETA", False, 1, "UNLOAD", "DEP-ALFA"), ("TRUCK", True, 2, "LOAD", "DEP-ALFA"),
+    ("BITREM", False, 3, "UNLOAD", "DEP-BETA"), ("TOCO", False, 2, "LOAD", "DEP-BETA"),
+    ("CARRETA", True, 1, "UNLOAD", "DEP-GAMA"), ("VUC", False, 3, "LOAD", "DEP-GAMA"),
+    ("TRUCK", False, 1, "UNLOAD", "DEP-ALFA"), ("TOCO", True, 3, "LOAD", "DEP-BETA"),
+    ("CARRETA", False, 2, "UNLOAD", "DEP-GAMA"), ("VUC", True, 1, "LOAD", "DEP-GAMA"),
+    ("BITREM", False, 2, "UNLOAD", "DEP-ALFA"), ("TRUCK", False, 3, "LOAD", "DEP-ALFA"),
+]
+
+YARD = {
+    "gates": [{"id": "portaria-01", "name": "Portaria principal"}],
+    "vehicleTypes": VEHICLE_TYPES,
+    "carriers": CARRIERS,
+    "waitingRules": WAITING_RULES,
+    # Demonstration parameters, in yard minutes.
+    "policy": {"warnBeforeMinutes": 60, "costHorizonMinutes": 60, "refusalCooldownMinutes": 30, "callOverdueMinutes": 20},
+}
 
 PRODUCTS = [
     # sku, invented name, presentation, unit, storage condition, lot prefix, lots
@@ -165,7 +214,7 @@ def build() -> dict:
             "description": "Galpão fictício para a demonstração da TORRE. Nenhum nome corresponde a empresa, marca ou pessoa real.",
             "version": 1,
             "dates": "Deslocamentos em dias relativos ao momento da carga (expiresInDays, manufacturedDaysAgo, calibrationDueInDays).",
-            "publicData": "Cidades de destino são municípios reais do RJ com código do IBGE (servicodados.ibge.gov.br, consulta em 2026-12-23). Pedidos e clientes continuam fictícios.",
+            "publicData": "Cidades de destino são municípios reais do RJ com código do IBGE (servicodados.ibge.gov.br, consulta em 2026-12-23). A regra de tempo de espera é a da Lei 11.442/2007, com o valor publicado pela ANTT (consulta em 2026-12-31). Pedidos, clientes, veículos e transportadoras continuam fictícios.",
             "parameters": "Faixas e tempos das zonas são parâmetros de demonstração, não limites regulatórios.",
         },
         "site": {"code": "RJ-01", "name": "Centro de Distribuição Demonstração Rio (fictício)",
@@ -175,6 +224,7 @@ def build() -> dict:
         "zones": ZONES,
         "sensors": SENSORS,
         "docks": DOCKS,
+        "yard": {**YARD, "vehicles": build_vehicles(orders)},
         "positions": positions,
         "products": products,
         "lots": lots,
@@ -203,7 +253,9 @@ def build_orders(lots: list[dict], stock: list[dict]) -> list[dict]:
         skus.sort(key=lambda s: (not s.startswith("RF-"), s))
         for i in range(5):
             seq += 1
-            picked = [skus[(i + j) % len(skus)] for j in range(1 + i % 3)]
+            # The fifth order of each owner is of ambient products, for a dry truck and a dry dock.
+            shelf = [s for s in skus if s.startswith("AM-")] if i == 4 else skus
+            picked = [shelf[(i + j) % len(shelf)] for j in range(1 + i % 3)]
             lines = []
             for sku in dict.fromkeys(picked):
                 want = 5 + (seq * 7) % 21
@@ -217,9 +269,28 @@ def build_orders(lots: list[dict], stock: list[dict]) -> list[dict]:
                     "city": DESTINATION_CITIES[seq - 101][0], "state": "RJ",
                     "ibgeCode": DESTINATION_CITIES[seq - 101][1],
                 },
-                "dockCode": f"DOCA-0{1 + seq % 3}", "lines": lines,
+                # Planned dock: the refrigerated one when any product of the order is refrigerated.
+                "dockCode": "DOCA-01" if any(line["productSku"].startswith("RF-") for line in lines) else f"DOCA-0{2 + seq % 2}",
+                "lines": lines,
             })
     return orders
+
+
+def build_vehicles(orders: list[dict]) -> list[dict]:
+    """Each truck that comes to load has an order of the same owner and of the same kind of cargo."""
+    def cold(order: dict) -> bool:
+        return any(line["productSku"].startswith("RF-") for line in order["lines"])
+
+    free = list(orders)
+    out = []
+    for i, (kind, refrigerated, carrier, operation, owner) in enumerate(VEHICLES):
+        order = None
+        if operation == "LOAD":
+            order = next(o for o in free if o["ownerId"] == owner and cold(o) == refrigerated)
+            free.remove(order)
+        out.append({"code": f"CAM-{101 + i}", "type": kind, "refrigerated": refrigerated, "carrierCode": f"TRN-0{carrier}",
+                    "operation": operation, "ownerId": owner, "orderNumber": order["number"] if order else None})
+    return out
 
 
 if __name__ == "__main__":

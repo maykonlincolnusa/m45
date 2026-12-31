@@ -1,6 +1,9 @@
 """Physics of the simulated zones: the scripted failures produce what the demo needs."""
 
+import json
+import os
 import unittest
+from collections import defaultdict
 
 import sim
 
@@ -63,21 +66,27 @@ class Physics(unittest.TestCase):
 
 class Commands(unittest.TestCase):
     def setUp(self):
-        seed = {"zones": [{"code": "CF-01", "storageCondition": "REFRIGERATED_2_8", "nominalC": 5.0}],
-                "sensors": [{"id": "cf01-s1", "zoneCode": "CF-01"}]}
-        self.sim = sim.Simulator(seed, {})
+        with open(os.environ.get("SEED_PATH", "/seed/warehouse.json"), encoding="utf-8") as f:
+            self.sim = sim.Simulator(json.load(f), defaultdict(lambda: "segredo-de-teste"))
 
     def test_validates_targets(self):
-        for name, target in (("cooling-failure", "XX"), ("sensor-drift", "zz-1"), ("explode", None), ("normal", "CF-01")):
+        for name, target in (("cooling-failure", "XX"), ("sensor-drift", "zz-1"), ("explode", None), ("normal", "CF-01"),
+                             ("reader-offline", "cf01-s1"), ("truck-arrival", "CAM-900001")):
             with self.assertRaises(ValueError):
                 self.sim.command(name, target)
 
     def test_normal_resets_everything(self):
         self.sim.command("cooling-failure", "CF-01")
         self.sim.command("sensor-offline", "cf01-s1")
+        self.sim.command("reader-offline", "doca-01")
+        self.assertTrue(self.sim.yard.readers["doca-01"].offline)
         self.sim.command("normal", None)
         self.assertFalse(self.sim.zones["CF-01"].cooling_failed)
         self.assertFalse(self.sim.sensors["cf01-s1"].offline)
+        self.assertFalse(self.sim.yard.readers["doca-01"].offline)
+
+    def test_status_has_no_password(self):
+        self.assertNotIn("segredo-de-teste", json.dumps(self.sim.status()))
 
 
 if __name__ == "__main__":

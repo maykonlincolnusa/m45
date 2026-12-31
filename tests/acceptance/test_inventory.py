@@ -23,6 +23,11 @@ def stock_key(b: dict) -> tuple[str, str]:
     return b["lotId"], b["positionCode"]
 
 
+def good(excursion: dict, zone_code: str) -> set[tuple[str, str]]:
+    """What could be used in the zone before the excursion. A lot rejected earlier by the quality team stays rejected."""
+    return {k for k, b in excursion["before"].items() if b["zoneCode"] == zone_code and b["status"] == "AVAILABLE"}
+
+
 @pytest.fixture(scope="module")
 def excursion():
     """One real excursion in CF-01, driven by the simulator, shared by the tests of this module."""
@@ -60,7 +65,8 @@ def test_quarantine_covers_every_balance_of_the_zone_with_a_contract_valid_event
     owners = {b["ownerId"] for k, b in excursion["before"].items() if k in cf01_stock}
     log(f"{len(held)} saldos em quarentena, de {len(owners)} depositantes")
     now = {stock_key(b): b for b in balances("CF-01")}
-    assert all(now[k]["status"] == "QUARANTINE" for k in cf01_stock)
+    assert good(excursion, "CF-01"), "precisa haver saldo disponível em CF-01"
+    assert all(now[k]["status"] == "QUARANTINE" for k in good(excursion, "CF-01"))
 
 
 def test_11_lots_in_other_zones_stay_available(excursion):
@@ -70,9 +76,8 @@ def test_11_lots_in_other_zones_stay_available(excursion):
     assert not changed, f"saldos fora de CF-01 mudaram de situação: {changed}"
     assert not [h for h in holds(excursion_id=excursion["id"]) if h["zoneCode"] != "CF-01"]
     # The same lot stored in both cold rooms: only the CF-01 part is blocked.
-    split = {b["lotId"] for b in excursion["before"].values() if b["zoneCode"] == "CF-01"} & \
-            {b["lotId"] for b in excursion["before"].values() if b["zoneCode"] == "CF-02"}
-    assert split, "o seed precisa ter lote guardado nas duas câmaras"
+    split = {lot for lot, _ in good(excursion, "CF-01")} & {lot for lot, _ in good(excursion, "CF-02")}
+    assert split, "precisa haver lote disponível nas duas câmaras"
     for lot_id in split:
         parts = [b for b in balances() if b["lotId"] == lot_id]
         status = {b["zoneCode"]: b["status"] for b in parts}
@@ -89,9 +94,7 @@ def test_06_end_of_the_excursion_releases_no_lot(excursion):
                lambda: all(h["excursion"]["ended"] for h in holds(excursion_id=excursion["id"])), timeout=60)
     current = holds(excursion_id=excursion["id"])
     assert current and all(h["status"] == "OPEN" for h in current), "o fim da excursão não pode liberar lote"
-    statuses = {b["status"] for b in balances("CF-01") if (b["lotId"], b["positionCode"]) in
-                {(h["lotId"], h["positionCode"]) for h in current}}
-    assert statuses == {"QUARANTINE"}
+    assert {b["status"] for b in balances("CF-01") if stock_key(b) in good(excursion, "CF-01")} == {"QUARANTINE"}
 
 
 def test_07_only_quality_can_decide(excursion):
@@ -116,7 +119,9 @@ def test_08_decision_without_justification_is_refused(excursion):
 def test_quality_releases_with_justification_once_and_the_decision_is_published(excursion):
     watch = EventWatch(INVENTORY_TOPIC)
     try:
-        hold = holds(excursion_id=excursion["id"], status="OPEN")[0]
+        # A balance that was available before: one rejected earlier would stay rejected after this release.
+        usable = good(excursion, "CF-01")
+        hold = next(h for h in holds(excursion_id=excursion["id"], status="OPEN") if stock_key(h) in usable)
         text = "Leituras revisadas: produto dentro do limite de estabilidade informado pelo fabricante fictício."
         r = decide(hold["holdId"], "RELEASED", text)
         assert r.status_code == 200, r.text

@@ -1,10 +1,11 @@
-"""Simulated sensors of the fictitious TORRE warehouse.
+"""Simulated sensors, trucks and readers of the fictitious TORRE site.
 
-Everything here is simulated, and nothing here leaves the internal network. Each sensor is its own MQTT
-client with its own credential.
+Everything here is simulated, and nothing here leaves the internal network. Each sensor and each reader is its
+own MQTT client with its own credential.
 
 Commands (HTTP control API on the internal network, header X-Simulator-Secret):
   normal | cooling-failure <zone> | sensor-offline <sensor> | sensor-drift <sensor> | door-open <zone>
+  truck-arrival [vehicle] | rush-hour | reader-offline <reader>
 """
 
 from __future__ import annotations
@@ -21,6 +22,9 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import yard_sim
+from device import Device, password_key
 
 log = logging.getLogger("simulator")
 
@@ -77,11 +81,10 @@ class SensorState:
     id: str
     zone: str
     bias_c: float
+    device: Device = field(repr=False)
     offline: bool = False
     drift_c: float = 0.0
     seq: int = 0
-    connected: bool = False
-    client: object = field(default=None, repr=False)
 
 
 def utc_now() -> str:
@@ -108,18 +111,27 @@ class Simulator:
         self.sensors: dict[str, SensorState] = {}
         for i, s in enumerate(sorted(seed["sensors"], key=lambda s: s["id"])):
             bias = 0.0 if s["id"].endswith("-s1") else 0.08
-            self.sensors[s["id"]] = SensorState(id=s["id"], zone=s["zoneCode"], bias_c=bias)
+            self.sensors[s["id"]] = SensorState(id=s["id"], zone=s["zoneCode"], bias_c=bias,
+                                                device=self.connect("SENSOR", s["id"], None, None))
+        self.yard = yard_sim.YardSim(seed, self.connect)
         self.last_tick = time.monotonic()
+
+    def connect(self, kind: str, device_id: str, topic, on_message) -> Device:
+        key = "MQTT_YARD_BOARD_PASSWORD" if kind == "DISPLAY" else password_key(kind, device_id)
+        return Device(self.env, device_id, self.env[key], topic, on_message)
 
     # commands ---------------------------------------------------------------------------------
 
     def command(self, name: str, target: str | None) -> str:
+        if name in yard_sim.COMMANDS:
+            return self.yard.command(name, target)
         if name not in COMMANDS:
             raise ValueError(f"comando desconhecido: {name}")
         with self.lock:
             if name == "normal":
                 if target:
                     raise ValueError("normal não recebe alvo")
+                self.yard.normal()
                 for z in self.zones.values():
                     z.cooling_failed, z.door_until = False, 0.0
                 for s in self.sensors.values():
@@ -146,15 +158,16 @@ class Simulator:
     def status(self) -> dict:
         with self.lock:
             return {
-                "notice": "Galpão e sensores simulados.",
+                "notice": "Galpão, sensores, caminhões e leitores simulados.",
                 "zones": [{
                     "code": z.code, "airC": round(z.air_c, 2), "coolingFailed": z.cooling_failed,
                     "doorOpen": time.monotonic() < z.door_until,
                 } for z in self.zones.values()],
                 "sensors": [{
                     "id": s.id, "zone": s.zone, "offline": s.offline, "driftC": s.drift_c,
-                    "connected": s.connected, "seq": s.seq,
+                    "connected": s.device.connected, "seq": s.seq,
                 } for s in self.sensors.values()],
+                **self.yard.status(),
             }
 
     # loops ------------------------------------------------------------------------------------
@@ -169,21 +182,7 @@ class Simulator:
             last = self.last_tick = now
 
     def sensor_loop(self, sensor: SensorState, offset_s: float) -> None:
-        import paho.mqtt.client as mqtt
-
         interval = float(self.env.get("SENSOR_INTERVAL_SECONDS", "2"))
-        password = self.env[f"MQTT_SENSOR_{sensor.id.upper().replace('-', '_')}_PASSWORD"]
-        host, port = self.env.get("MQTT_HOST", "mosquitto"), int(self.env.get("MQTT_PORT", "1883"))
-
-        def on_connect(client, userdata, flags, reason, props):
-            sensor.connected = not reason.is_failure
-            if reason.is_failure:
-                log.warning("sensor %s: conexão recusada (%s)", sensor.id, reason)
-
-        def on_disconnect(client, userdata, flags, reason, props):
-            sensor.connected = False
-
-        client = None
         rng = random.Random(sensor.id)
         if self.stop.wait(offset_s):
             return
@@ -191,40 +190,26 @@ class Simulator:
             with self.lock:
                 offline = sensor.offline
             if offline:
-                if client is not None:
-                    client.disconnect()
-                    client.loop_stop()
-                    client, sensor.connected = None, False
+                if sensor.device.stop():
                     log.info("sensor %s parou de enviar", sensor.id)
             else:
-                if client is None:
-                    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"sim-{sensor.id}",
-                                         protocol=mqtt.MQTTv311, clean_session=True)
-                    client.username_pw_set(sensor.id, password)
-                    client.on_connect, client.on_disconnect = on_connect, on_disconnect
-                    client.reconnect_delay_set(1, 10)
-                    client.connect_async(host, port, keepalive=30)
-                    client.loop_start()
-                    sensor.client = client
+                sensor.device.start()
                 with self.lock:
                     zone = self.zones[sensor.zone]
                     value = zone.air_c + sensor.bias_c + sensor.drift_c + rng.gauss(0, NOISE_SD_C)
                     sensor.seq += 1
                     payload = {"sensorId": sensor.id, "sensorTime": utc_now(),
                                "celsius": round(value, 2), "seq": sensor.seq}
-                if sensor.connected:
-                    client.publish(f"torre/v1/sensors/{sensor.id}/reading", json.dumps(payload), qos=1)
+                sensor.device.publish(f"torre/v1/sensors/{sensor.id}/reading", payload)
             if self.stop.wait(interval):
                 break
-        if client is not None:
-            client.disconnect()
-            client.loop_stop()
+        sensor.device.stop()
 
     def ready(self) -> bool:
         if time.monotonic() - self.last_tick > 5:
             return False
         with self.lock:
-            return all(s.connected for s in self.sensors.values() if not s.offline)
+            return self.yard.ready() and all(s.device.connected for s in self.sensors.values() if not s.offline)
 
 
 # --- control API -------------------------------------------------------------------------------
@@ -289,6 +274,8 @@ def make_handler(sim: Simulator, secret: str):
                 if not isinstance(name, str) or (target is not None and not isinstance(target, str)):
                     raise ValueError("command e target devem ser texto")
                 message = sim.command(name, target)
+            except yard_sim.Conflict as exc:
+                return self._json(409, {"error": str(exc)})
             except (ValueError, json.JSONDecodeError) as exc:
                 return self._json(400, {"error": str(exc)})
             log.info("comando: %s %s -> %s", name, target or "", message)
@@ -307,7 +294,8 @@ def main() -> None:
         seed = json.load(f)
     sim = Simulator(seed, env)
 
-    threads = [threading.Thread(target=sim.physics_loop, name="physics", daemon=True)]
+    threads = [threading.Thread(target=sim.physics_loop, name="physics", daemon=True),
+               threading.Thread(target=sim.yard.loop, args=(sim.stop,), name="yard", daemon=True)]
     interval = float(env.get("SENSOR_INTERVAL_SECONDS", "2"))
     for i, s in enumerate(sim.sensors.values()):
         # Stagger: the two sensors of a zone report at different instants.
@@ -325,7 +313,8 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
-    log.info("simulador no ar: %d zonas, %d sensores (dados simulados)", len(sim.zones), len(sim.sensors))
+    log.info("simulador no ar: %d zonas, %d sensores, %d leitores e %d caminhões (dados simulados)",
+             len(sim.zones), len(sim.sensors), len(sim.yard.readers), len(sim.yard.fleet))
     while not sim.stop.is_set():
         server.handle_request()
     server.server_close()

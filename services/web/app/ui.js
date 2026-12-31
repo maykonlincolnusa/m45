@@ -61,6 +61,19 @@ const PATHS = {
       <circle cx="11.5" cy="12" r="1.3" />
     </>
   ),
+  list: (
+    <>
+      <path d="M5.5 4h8M5.5 8h8M5.5 12h8" />
+      <path d="M2.3 4h.4M2.3 8h.4M2.3 12h.4" />
+    </>
+  ),
+  cold: <path d="M8 1.5v13M2.4 4.8l11.2 6.4M2.4 11.2l11.2-6.4M6.2 2.6L8 4.2l1.8-1.6M6.2 13.4L8 11.8l1.8 1.6" />,
+  print: (
+    <>
+      <path d="M4.5 6V1.8h7V6M4.5 11.5H2V6h12v5.5h-2.5" />
+      <rect x="4.5" y="9.5" width="7" height="4.7" />
+    </>
+  ),
   shield: (
     <>
       <path d="M8 1.5l5.5 2v4c0 3.3-2.3 5.8-5.5 7-3.2-1.2-5.5-3.7-5.5-7v-4z" />
@@ -149,11 +162,20 @@ export function Notice({ tone = 'info', icon = 'info', children }) {
   );
 }
 
-export function Loading({ error, loading, empty, children }) {
-  if (error) return <Notice tone="crit" icon="alert">Não foi possível carregar: {error}</Notice>;
-  if (loading) return <p className="muted">Carregando…</p>;
-  if (empty) return <p className="muted">{empty}</p>;
-  return children;
+/**
+ * What a source (useData) has to say before its content: loading, failed or empty. When a new load fails and
+ * the last answer is on the screen, the content stays, marked: hiding it would erase what a person is typing.
+ */
+export function Loading({ of, empty, children }) {
+  if (!of.data) {
+    return of.error ? <Notice tone="crit" icon="alert">Não foi possível carregar: {of.error}</Notice> : <p className="muted">Carregando…</p>;
+  }
+  return (
+    <>
+      {of.error ? <Notice tone="warn" icon="alert">Sem resposta agora ({of.error}). O que está abaixo pode estar desatualizado; nova tentativa em instantes.</Notice> : null}
+      {empty ? <p className="muted">{empty}</p> : children}
+    </>
+  );
 }
 
 /** Small trend line of real readings: one value per time bucket, with the allowed range as a band. */
@@ -193,6 +215,22 @@ export function RangeGauge({ value, minC, maxC }) {
       <text className="gauge-tick" x={x(minC)} y="22" textAnchor="middle">{minC}°</text>
       <text className="gauge-tick" x={x(maxC)} y="22" textAnchor="middle">{maxC}°</text>
       {known ? <circle className={`gauge-dot ${out ? 'gauge-out' : ''}`} cx={x(value)} cy="11" r="5.5" /> : null}
+    </svg>
+  );
+}
+
+/** The wait of a truck against the legal limit, in yard minutes. The mark before the limit is the last moment to dock. */
+export function WaitBar({ elapsed, free, expected, tone, label }) {
+  const W = 240;
+  const end = Math.max(free * 1.25, elapsed);
+  const x = (m) => (Math.min(Math.max(m, 0), end) / end) * W;
+  return (
+    <svg className="wait" viewBox={`0 0 ${W} 20`} preserveAspectRatio="none" role="img" aria-label={label}>
+      <rect className="wait-track" x="0" y="4" width={W} height="9" rx="2" />
+      <rect className="wait-over" x={x(free)} y="4" width={W - x(free)} height="9" rx="2" />
+      <rect className={`wait-fill wait-${tone}`} x="0" y="4" width={x(elapsed)} height="9" rx="2" />
+      {expected ? <line className="wait-dockby" x1={x(free - expected)} x2={x(free - expected)} y1="2" y2="15" /> : null}
+      <line className="wait-limit" x1={x(free)} x2={x(free)} y1="0" y2="18" />
     </svg>
   );
 }

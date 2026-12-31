@@ -12,7 +12,9 @@ const DOMAIN_EVENTS = [
   'torre.telemetry.excursion.opened.v1', 'torre.telemetry.excursion.closed.v1', 'torre.telemetry.sensor.status.changed.v1',
   'torre.telemetry.divergence.changed.v1', 'torre.telemetry.zone.snapshot.v1', 'torre.inventory.quarantine.applied.v1',
   'torre.inventory.quarantine.decided.v1', 'torre.inventory.shipment.flagged.v1', 'torre.inventory.movement.recorded.v1',
-  'torre.orders.order.status.changed.v1', 'torre.orders.order.reallocated.v1', 'torre.audit.user.action.v1', 'torre.dlq.message.v1',
+  'torre.orders.order.status.changed.v1', 'torre.orders.order.reallocated.v1', 'torre.yard.visit.status.changed.v1',
+  'torre.yard.wait.alerted.v1', 'torre.yard.dock.suggested.v1', 'torre.yard.suggestion.decided.v1', 'torre.yard.dock.status.changed.v1',
+  'torre.audit.user.action.v1', 'torre.dlq.message.v1',
 ];
 const STALE_AFTER_MS = 35_000;
 
@@ -116,18 +118,46 @@ export function Providers({ bff, children }) {
   return <TorreContext.Provider value={value}>{children}</TorreContext.Provider>;
 }
 
-/** Loads a path of the panel API, again when a matching live event arrives, on resync and every intervalMs. */
+/** The time now, every second; null until the page is mounted (the server and the browser would differ). */
+export function useNow() {
+  const [now, setNow] = useState(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+const NOTHING_YET = { path: null, data: null, error: null, again: false, receivedAt: 0 };
+const RETRY_MS = 10_000;
+
+/**
+ * Loads a path of the panel API, again when a matching live event arrives, on resync and every intervalMs.
+ * After a failure it keeps the last answer, with the error, and tries again by itself: a service that is down
+ * sends no event to trigger a new load. An answer that arrives after a newer one, or for another path, is dropped.
+ */
 export function useData(path, { on = [], intervalMs = 0 } = {}) {
   const { api, me, subscribe, resyncAt } = useTorre();
-  const [state, setState] = useState({ data: null, error: null, loading: true });
+  const [state, setState] = useState(NOTHING_YET);
   const timer = useRef(null);
+  const asked = useRef(0);
+  const shown = useRef(0);
   const onKey = on.join('|');
 
   const load = useCallback(() => {
     if (!me || !path) return;
+    const n = ++asked.current;
+    const answer = (next) => {
+      if (n < shown.current) return;
+      shown.current = n;
+      setState(next);
+    };
     api.get(path).then(
-      (data) => setState({ data, error: null, loading: false }),
-      (err) => setState((s) => ({ data: s.data, error: err.message, loading: false })),
+      (data) => answer({ path, data, error: null, again: false, receivedAt: Date.now() }),
+      (err) => answer((s) => ({
+        ...(s.path === path ? s : NOTHING_YET), path, error: err.message, again: !(err.status >= 400 && err.status < 500), failedAt: Date.now(),
+      })),
     );
   }, [api, me, path]);
 
@@ -146,9 +176,19 @@ export function useData(path, { on = [], intervalMs = 0 } = {}) {
 
   useEffect(() => {
     if (!intervalMs) return undefined;
-    const t = setInterval(load, intervalMs);
+    // One request at a time: a slow service must not pile up the questions of this screen.
+    const t = setInterval(() => {
+      if (asked.current === shown.current) load();
+    }, intervalMs);
     return () => clearInterval(t);
   }, [load, intervalMs]);
 
-  return { ...state, reload: load };
+  const current = state.path === path ? state : NOTHING_YET;
+  useEffect(() => {
+    if (!current.again || intervalMs) return undefined;
+    const t = setTimeout(load, RETRY_MS);
+    return () => clearTimeout(t);
+  }, [current.again, current.failedAt, load, intervalMs]);
+
+  return { data: current.data, error: current.error, receivedAt: current.receivedAt, reload: load };
 }

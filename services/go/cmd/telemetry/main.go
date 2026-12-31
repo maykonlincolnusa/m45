@@ -47,7 +47,7 @@ func run(log *slog.Logger) error {
 	var e platform.Env
 	dbURL := e.Required("DATABASE_URL") // TLS by sslmode in the URL (sslmode=verify-full on Azure)
 	kafkaCfg := platform.KafkaConfigFromEnv(&e)
-	mqttCfg := telemetry.MQTTConfig{
+	mqttCfg := platform.MQTTConfig{
 		URL:      e.Required("MQTT_URL"),
 		Username: e.Required("MQTT_USERNAME"),
 		Password: e.Required("MQTT_PASSWORD"),
@@ -113,7 +113,7 @@ func run(log *slog.Logger) error {
 	publisher := &platform.OutboxPublisher{
 		Pool: pool, Client: kafka, LockKey: 0x746c6d6f7574, Batch: 200, Interval: 250 * time.Millisecond, Log: log,
 	}
-	mqttClient := telemetry.ConnectMQTT(ctx, mqttCfg, ingest, log)
+	mqttClient := platform.ConnectMQTT(ctx, mqttCfg, []string{telemetry.SubscribeTopic}, ingest.Handle, log)
 
 	mux := http.NewServeMux()
 	platform.RegisterHealth(mux, []platform.Check{

@@ -100,7 +100,7 @@ export default function AuditPage() {
         <button type="submit" className="primary">Buscar</button>
       </form>
       <Panel title="Registros (mais recentes primeiro)">
-        <Loading error={entries.error} loading={entries.loading && !entries.data} empty={list.length === 0 ? 'Nenhum registro.' : null}>
+        <Loading of={entries} empty={list.length === 0 ? 'Nenhum registro.' : null}>
           <div className="table-wrap">
             <table>
               <thead>

@@ -54,7 +54,8 @@ def test_reads_through_the_panel_are_the_services_own_data(people):
     assert {z["code"] for z in r.json()["zones"]} == set(zones())
     for path, params in [("/api/lots", {"zone": "CF-01"}), ("/api/holds", {"status": "OPEN"}), ("/api/orders", None),
                          ("/api/excursions", {"zone": "CF-01", "limit": "5"}), ("/api/zones/CF-01/readings", {"minutes": "10"}),
-                         ("/api/flags", None), ("/api/simulator/status", None)]:
+                         ("/api/flags", None), ("/api/simulator/status", None), ("/api/yard", None),
+                         ("/api/yard/visits", {"status": "DEPARTED", "limit": "5"}), ("/api/yard/report", {"hours": "24"})]:
         r = panel.get(path, params)
         assert r.status_code == 200, f"{path}: {r.status_code} {r.text[:200]}"
     assert panel.get("/api/audit/entries").status_code == 403
@@ -100,6 +101,37 @@ def test_order_actions_need_operations_and_every_attempt_is_recorded(people, act
         assert_matches_contract(rec["value"], rec["key"])
         assert rec["value"]["data"]["action"] == "order.pick"
     assert people["operator"].post(f"/api/orders/{order}/explodir").status_code == 400
+
+
+def test_a_dock_approved_in_the_panel_is_in_the_timeline_of_the_stay(people, actions):
+    """From the gate reader to the person who approved: one correlation id, the stay's own, in the audit trail."""
+    from yard import arrive, empty_yard, suggestion_for
+
+    empty_yard()
+    try:
+        v = arrive("CAM-900701")
+        s = wait_until("sugestão de doca", lambda: suggestion_for("CAM-900701"), 10, 0.3)
+        url = f"/api/yard/suggestions/{s['suggestionId']}/decision"
+        assert people["quality"].post(url, {"decision": "APPROVED"}).status_code == 403
+        r = people["operator"].post(url, {"decision": "APPROVED"})
+        assert r.status_code == 200, r.text
+        denied = actions.wait_for("aprovação negada", lambda e: e["subject"] == s["suggestionId"] and e["data"]["outcome"] == "DENIED")
+        approved = actions.wait_for("aprovação", lambda e: e["subject"] == s["suggestionId"] and e["data"]["outcome"] == "ALLOWED")
+        for rec in (denied, approved):
+            assert_matches_contract(rec["value"], rec["key"])
+        assert approved["value"]["correlationid"] == v["visitId"]
+        assert approved["value"]["data"]["reason"] == f"{v['visitCode']} · CAM-900701 · {s['dockCode']}"
+
+        def timeline():
+            entries = people["quality"].get(f"/api/timeline/{v['visitId']}").json()["entries"]
+            return entries if {"torre.audit.user.action.v1", "torre.yard.suggestion.decided.v1"} <= {e["type"] for e in entries} else None
+        entries = wait_until("a permanência na trilha", timeline, 30)
+        assert [e["type"].split(".")[-3] + "." + e["type"].split(".")[-2] for e in entries if e["type"].startswith("torre.yard.")] == [
+            "status.changed", "dock.suggested", "suggestion.decided", "status.changed"]
+        assert all(len(e["hash"]) == 64 and len(e["prevHash"]) == 64 for e in entries)
+        assert [e["actor"]["name"] for e in entries if e["type"] == "torre.audit.user.action.v1"] == ["operador.demo"]
+    finally:
+        empty_yard()
 
 
 def test_simulator_commands_only_for_the_manager_and_recorded(people, actions):

@@ -69,10 +69,11 @@ def test_all_schemas_are_valid_draft_2020_12():
         Draft202012Validator.check_schema(json.loads(path.read_text(encoding="utf-8")))
 
 
-def test_exactly_five_topics_for_event_hubs(catalog):
+def test_one_topic_per_domain_and_room_left_in_event_hubs(catalog):
     assert catalog["topics"] == [
-        "telemetry.events.v1", "inventory.events.v1", "orders.events.v1", "audit.actions.v1", "dlq.v1",
+        "telemetry.events.v1", "inventory.events.v1", "orders.events.v1", "yard.events.v1", "audit.actions.v1", "dlq.v1",
     ]
+    assert len(catalog["topics"]) <= 10, "limite de tópicos por namespace do Event Hubs Standard (decisão 0023)"
     assert {t["topic"] for t in catalog["types"]} <= set(catalog["topics"])
 
 
@@ -137,6 +138,37 @@ def test_movement_with_zero_quantity_is_rejected(catalog):
     event = _example("torre.inventory.movement.recorded.v1")
     event["data"]["quantityDelta"] = 0
     assert _data_errors(catalog, event)
+
+
+def test_a_plate_or_a_driver_does_not_fit_the_yard_contract(catalog):
+    """A plate can identify a person: the vehicle has a code of the site, and there is no field for people."""
+    event = _example("torre.yard.visit.status.changed.v1")
+    for plate in ("ABC1D23", "ABC-1234", "CAM-ABC1D23"):
+        event["data"]["vehicleCode"] = plate
+        assert _data_errors(catalog, event), plate
+    event = _example("torre.yard.visit.status.changed.v1")
+    event["data"]["driverName"] = "x"
+    assert _data_errors(catalog, event)
+
+
+def test_only_a_person_approves_or_refuses_a_suggestion(catalog):
+    event = _example("torre.yard.suggestion.decided.v1")
+    service = {"kind": "system", "id": "yard", "name": "yard"}
+    for decision, by, ok in [("APPROVED", None, True), ("APPROVED", service, False), ("REFUSED", service, False),
+                             ("EXPIRED", service, True), ("EXPIRED", None, False)]:
+        changed = copy.deepcopy(event)
+        changed["data"]["decision"] = decision
+        changed["data"]["decidedBy"] = by or event["data"]["decidedBy"]
+        assert (_data_errors(catalog, changed) == []) == ok, (decision, by)
+
+
+def test_nothing_is_due_inside_the_legal_limit(catalog):
+    """The contract refuses an amount without an hour past the limit, in either reading of the law."""
+    event = _example("torre.yard.visit.status.changed.v1")
+    for field in ("excessCents", "fromArrivalCents", "fromArrivalHours"):
+        changed = copy.deepcopy(event)
+        changed["data"]["wait"][field] = 1
+        assert _data_errors(catalog, changed), field
 
 
 def test_timestamps_must_be_utc(catalog):

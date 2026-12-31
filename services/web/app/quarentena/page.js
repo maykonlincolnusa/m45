@@ -133,7 +133,7 @@ export default function QuarantinePage() {
         ))}
       </div>
       <Panel>
-        <Loading error={holds.error} loading={holds.loading && !holds.data} empty={list.length === 0 ? 'Nenhum lote nesta lista.' : null}>
+        <Loading of={holds} empty={list.length === 0 ? 'Nenhum lote nesta lista.' : null}>
           <div className="holds">
             {list.map((h) => (
               <HoldCard key={h.holdId} hold={h} onDone={holds.reload} />

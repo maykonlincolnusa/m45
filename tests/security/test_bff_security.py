@@ -27,6 +27,9 @@ SECURITY_HEADERS = {"content-security-policy", "x-content-type-options", "x-fram
 API_ROUTES = [("GET", "/api/zones"), ("GET", "/api/zones/CF-01/readings"), ("GET", "/api/excursions"), ("GET", "/api/lots"),
               ("GET", "/api/holds"), ("GET", "/api/orders"), ("GET", "/api/flags"), ("GET", f"/api/timeline/{FAKE}"),
               ("GET", "/api/audit/entries"), ("GET", "/api/simulator/status"), ("GET", "/api/events"),
+              ("GET", "/api/yard"), ("GET", "/api/yard/visits"), ("GET", f"/api/yard/visits/{FAKE}"), ("GET", "/api/yard/report"),
+              ("POST", "/api/yard/visits"), ("POST", f"/api/yard/visits/{FAKE}/call"), ("POST", f"/api/yard/visits/{FAKE}/step"),
+              ("POST", f"/api/yard/suggestions/{FAKE}/decision"), ("POST", "/api/yard/docks/DOCA-01/status"),
               ("POST", f"/api/holds/{FAKE}/decision"), ("POST", f"/api/orders/{FAKE}/ship"), ("POST", "/api/simulator/commands"),
               ("POST", "/api/audit/verify"), ("GET", "/api/rota-que-nao-existe"), ("POST", "/api/rota-que-nao-existe")]
 
@@ -125,6 +128,8 @@ def test_errors_and_hostile_input_reveal_nothing(quality):
         ("GET", "/api/holds?status=../../etc/passwd", None, 400),
         ("GET", "/api/orders/1%20OR%201=1", None, 400),
         ("GET", "/api/audit/entries?limit=999999", None, 400),
+        ("GET", "/api/yard/visits?before=1%27--", None, 400),
+        ("GET", "/api/yard/visits/..%2f..%2fdocks", None, 400),
         ("POST", f"/api/holds/{FAKE}/decision", b"{nao e json", 400),
         ("POST", f"/api/holds/{FAKE}/decision", b"{\"decision\":\"RELEASED\",\"justification\":\"" + b"a" * 70_000 + b"\"}", 413),
         ("POST", f"/api/holds/{FAKE}/decision", b"decision=RELEASED", 415),

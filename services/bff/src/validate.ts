@@ -3,8 +3,11 @@
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const CODE = /^[A-Z0-9][A-Z0-9-]{0,31}$/;
-/** Sensor id of the simulator, e.g. cf01-s1. */
+/** Sensor or reader id of the simulator, e.g. cf01-s1 or doca-02. */
 export const SENSOR = /^[a-z0-9][a-z0-9-]{0,31}$/;
+/** Vehicle code of the site. A plate does not fit: it can identify a person. */
+export const VEHICLE = /^CAM-[0-9]{3,6}$/;
+export const ORDER = /^PED-[0-9]{4,10}$/;
 export const STATUS = /^[A-Z_]{1,32}$/;
 export const EVENT_TYPE = /^torre\.[a-z]+(\.[a-z]+)+\.v[0-9]+$/;
 
@@ -21,7 +24,9 @@ export type Rule = (value: string) => boolean;
 export const rules = {
   uuid: (v: string) => UUID.test(v),
   code: (v: string) => CODE.test(v),
-  /** Simulator target: a zone code (CF-01) or a sensor id (cf01-s1). */
+  vehicle: (v: string) => VEHICLE.test(v),
+  order: (v: string) => ORDER.test(v),
+  /** Simulator target: a zone (CF-01), a truck (CAM-103), or a sensor or reader id (cf01-s1). */
   target: (v: string) => CODE.test(v) || SENSOR.test(v),
   status: (v: string) => STATUS.test(v),
   eventType: (v: string) => EVENT_TYPE.test(v) && v.length <= 80,
@@ -68,6 +73,20 @@ export function body(input: unknown, allowed: string[]): Record<string, unknown>
   return input as Record<string, unknown>;
 }
 
+export function integer(value: unknown, min: number, max: number, name: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new InvalidInput(`${name} inválido`);
+  }
+  return value;
+}
+
+export function flag(value: unknown, name: string): boolean {
+  if (typeof value !== 'boolean') {
+    throw new InvalidInput(`${name} deve ser true ou false`);
+  }
+  return value;
+}
+
 /** Free text written by a person: line breaks and tabs are allowed, other control characters are not. */
 export function justification(value: unknown): string {
   if (typeof value !== 'string') {
@@ -84,4 +103,9 @@ export function justification(value: unknown): string {
     throw new InvalidInput('a justificativa tem caracteres de controle');
   }
   return text;
+}
+
+/** The same rules, for the actions where the person may leave it empty. */
+export function optionalJustification(value: unknown): string {
+  return value === undefined || value === '' ? '' : justification(value);
 }

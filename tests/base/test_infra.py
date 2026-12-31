@@ -15,7 +15,7 @@ from conftest import env
 
 pytestmark = pytest.mark.infra
 
-SERVICES = ["inventory", "orders", "telemetry", "audit"]
+SERVICES = ["inventory", "orders", "telemetry", "yard", "audit"]
 
 
 # ---------------------------------------------------------------- PostgreSQL
@@ -80,6 +80,18 @@ def test_audit_role_can_only_insert_and_select():
     finally:
         with connect("audit_owner", owner_password("audit"), "audit") as owner:
             owner.execute(f"drop table public.{table}")
+
+
+def test_the_yard_service_cannot_rewrite_the_history():
+    """Stays, steps, warnings and dated rules: the database refuses the change, whatever the service does."""
+    with connect("yard_app", app_password("yard"), "yard") as app:
+        for table in ("visits", "visit_steps", "dock_occupancies", "suggestions", "wait_alerts", "waiting_rules", "docks"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                app.execute(f"delete from {table}")
+        for sql in ("update visit_steps set to_status = 'DEPARTED'", "update waiting_rules set cents_per_tonne_hour = 1",
+                    "update wait_alerts set level = 'WARNING'", "truncate visit_steps"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                app.execute(sql)
 
 
 # ---------------------------------------------------------------------- MQTT
@@ -157,6 +169,42 @@ def test_telemetry_service_cannot_publish_sensor_readings():
         tel.client.publish(topic("cf01-s1"), fake, qos=1).wait_for_publish(5)
         time.sleep(1.5)
     assert fake not in [p for _, p in sub.messages]
+
+
+def test_gate_and_dock_readers_publish_only_to_their_own_topic():
+    def reader(device: str) -> Mqtt:
+        return Mqtt(device, env(f"MQTT_READER_{device.upper().replace('-', '_')}_PASSWORD"))
+    with Mqtt("yard", env("MQTT_YARD_PASSWORD")) as sub, reader("doca-01") as dock, reader("portaria-01") as gate:
+        assert sub.ok and dock.ok and gate.ok
+        sub.client.subscribe([("torre/v1/gates/+/passage", 1), ("torre/v1/docks/+/presence", 1)])
+        time.sleep(0.5)
+        sent = {}
+        for name, client, where in (("own dock", dock, "docks/doca-01/presence"), ("other dock", dock, "docks/doca-02/presence"),
+                                    ("gate by a dock", dock, "gates/portaria-01/passage"), ("own gate", gate, "gates/portaria-01/passage"),
+                                    ("dock by a gate", gate, "docks/doca-01/presence")):
+            sent[name] = json.dumps({"probe": name, "id": uuid.uuid4().hex}).encode()
+            client.client.publish(f"torre/v1/{where}", sent[name], qos=1).wait_for_publish(5)
+        time.sleep(1.5)
+    received = {name for name, payload in sent.items() if payload in [p for _, p in sub.messages]}
+    assert received == {"own dock", "own gate"}
+
+
+def test_displays_of_the_yard_only_read():
+    board = "torre/v1/yard/board/DOCA-01"
+    with Mqtt("yard-board", env("MQTT_YARD_BOARD_PASSWORD")) as display, sensor("cf01-s1") as s1:
+        assert display.ok and s1.ok
+        for client in (display, s1):
+            client.client.subscribe("torre/v1/yard/board/+", qos=1)
+        deadline = time.monotonic() + 15  # the yard repeats the boards every 10 s
+        while not display.messages and time.monotonic() < deadline:
+            time.sleep(0.2)
+        fake = json.dumps({"dockCode": "DOCA-01", "vehicleCode": "CAM-000", "status": "CALLED"}).encode()
+        for client in (display, s1):
+            client.client.publish(board, fake, qos=1).wait_for_publish(5)
+        time.sleep(1.5)
+    assert display.messages, "nenhum painel do pátio publicado"
+    assert fake not in [p for _, p in display.messages]
+    assert not s1.messages, "um sensor leu os painéis do pátio"
 
 
 # ------------------------------------------------------------------ Keycloak

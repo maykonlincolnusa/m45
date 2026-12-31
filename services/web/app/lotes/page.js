@@ -55,7 +55,7 @@ export default function LotsPage() {
       ) : null}
       <StatusChips items={list.map((b) => b.status)} map={LOT_STATUS} value={filter.status} onChange={pickStatus} />
       <Panel>
-        <Loading error={lots.error} loading={lots.loading && !lots.data} empty={list.length === 0 ? 'Nenhum saldo encontrado.' : null}>
+        <Loading of={lots} empty={list.length === 0 ? 'Nenhum saldo encontrado.' : null}>
           <div className="table-wrap">
             <table>
               <thead>

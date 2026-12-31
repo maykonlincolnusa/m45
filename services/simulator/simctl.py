@@ -6,6 +6,9 @@
     python simctl.py sensor-offline cf01-s2
     python simctl.py sensor-drift cf02-s1
     python simctl.py door-open CF-01
+    python simctl.py truck-arrival [CAM-103]
+    python simctl.py rush-hour
+    python simctl.py reader-offline doca-02
 """
 
 import json

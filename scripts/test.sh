@@ -56,10 +56,10 @@ if [ "$static_only" -eq 0 ]; then
 
   step "tópicos no Redpanda"
   topics="$(compose exec -T redpanda rpk topic list --format json)"
-  expected="audit.actions.v1 dlq.v1 inventory.events.v1 orders.events.v1 telemetry.events.v1"
+  expected="audit.actions.v1 dlq.v1 inventory.events.v1 orders.events.v1 telemetry.events.v1 yard.events.v1"
   got="$(printf '%s' "$topics" | grep -o '"name":"[^"]*"' | cut -d'"' -f4 | sort | tr '\n' ' ' | sed 's/ $//')"
   echo "   tópicos: $got"
-  [ "$got" = "$expected" ]; ok_or_fail $? "exatamente os 5 tópicos da Fase 1"
+  [ "$got" = "$expected" ]; ok_or_fail $? "exatamente os 6 tópicos do catálogo"
   auto="$(compose exec -T redpanda rpk cluster config get auto_create_topics_enabled)"
   echo "   auto_create_topics_enabled: $auto"
   [ "$auto" = "false" ]; ok_or_fail $? "criação automática de tópicos desligada"
@@ -93,19 +93,20 @@ if [ "$static_only" -eq 0 ]; then
     compose exec -T simulator python -I -c \
       'from datetime import datetime, timezone; print(datetime.now(timezone.utc).isoformat(timespec="milliseconds"))'
   }
-  step "telemetria: SIGTERM sem perder leitura"
-  compose stop -t 15 telemetry >/dev/null 2>&1
+  step "telemetria e pátio: SIGTERM sem perder leitura nem chegada de caminhão"
+  compose stop -t 15 telemetry yard >/dev/null 2>&1
   # The window starts after the stop returns: everything published from here on was not received.
   # Instants come from the simulator, the clock that stamps sensor_time (the host clock differs
   # from the Docker VM by fractions of a second), with milliseconds.
   down_from="$(sim_clock)"
-  log "   telemetria parada com SIGTERM às ${down_from}; o simulador continua publicando por 12 s"
+  log "   telemetria e pátio parados com SIGTERM às ${down_from}; o simulador continua publicando por 12 s"
+  "$ROOT/scripts/sim.sh" truck-arrival | sed 's/^/   /'
   sleep 12
   down_to="$(sim_clock)"
-  compose start telemetry >/dev/null 2>&1
+  compose start telemetry yard >/dev/null 2>&1
   wait_for_stack 120 && sleep 8
   compose --profile test run --rm --no-deps -e DOWN_FROM="$down_from" -e DOWN_TO="$down_to" tests -m restart
-  ok_or_fail $? "nenhuma leitura perdida com a telemetria parada"
+  ok_or_fail $? "nenhuma leitura nem chegada perdida com os serviços parados"
 
   step "estoque parado durante a excursão (aceite 9)"
   compose stop -t 15 inventory >/dev/null 2>&1
@@ -120,6 +121,9 @@ if [ "$static_only" -eq 0 ]; then
 
   step "aceite 1: cena completa pelo painel, num navegador de verdade (Chromium)"
   "$ROOT/scripts/demo.sh"; ok_or_fail $? "cena completa no navegador"
+
+  step "painel no navegador: serviço sem resposta, falha durante a digitação e tela de celular"
+  "$ROOT/scripts/demo.sh" --panel; ok_or_fail $? "comportamento do painel"
 
   step "segurança: nenhum segredo, token ou senha nos logs dos contêineres"
   logs="$(compose logs --no-color --no-log-prefix 2>/dev/null)"

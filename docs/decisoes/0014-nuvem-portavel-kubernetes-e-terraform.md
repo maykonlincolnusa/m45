@@ -25,7 +25,7 @@ A TORRE é uma instalação por empresa ([0004](0004-escopo-depositante-e-nucleo
    Todos os módulos têm as mesmas entradas e saídas, e a camada de cima (`deploy/terraform/envs/<provedor>`) só escolhe o módulo.
 3. **Dados em dois modos.**
    - **Interno (padrão):** PostgreSQL com TimescaleDB e o broker Kafka rodam no próprio cluster, em StatefulSets. Esse modo funciona igual em qualquer provedor.
-   - **Gerenciado (opcional):** o serviço gerenciado do provedor, só onde for compatível com as restrições já seguidas: TimescaleDB apenas com hypertable e `time_bucket`, no máximo 5 tópicos, sem compaction e sem transações Kafka. A compatibilidade de cada provedor é conferida na documentação oficial antes de entrar no código.
+   - **Gerenciado (opcional):** o serviço gerenciado do provedor, só onde for compatível com as restrições já seguidas: TimescaleDB apenas com hypertable e `time_bucket`, no máximo 6 tópicos ([0023](0023-patio-e-docas.md)), sem compaction e sem transações Kafka. A compatibilidade de cada provedor é conferida na documentação oficial antes de entrar no código.
 4. **Nada é aplicado sem confirmação.** O CI e os scripts rodam:
    - `terraform fmt` e `terraform validate`, sem backend e sem credencial;
    - `helm lint`;

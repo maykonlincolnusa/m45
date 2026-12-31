@@ -1,32 +1,19 @@
-// Routes of the panel. Reads go to fixed paths of the internal services with validated parameters.
-// Actions check the profile here (the services check it again) and every attempt, allowed, denied or
-// failed, is published to the audit trail with who, what, target and outcome.
+// Routes of the panel. Reads go to fixed paths of the internal services with validated parameters; actions
+// go through actions.ts (profile checked, every attempt recorded).
 
 import { randomUUID } from 'node:crypto';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import { ACTION_LIMIT, allowed, AUDITORS, deny, EVERYONE, makeAct, MANAGER, OPERATIONS, QUALITY } from './actions.ts';
 import { sessionOf, type Deps } from './context.ts';
-import { userActionEnvelope, type ActionName, type Outcome, type TargetKind } from './kafka.ts';
+import type { ActionName } from './kafka.ts';
 import type { Role, Session } from './session.ts';
 import { body, justification, param, query, rules, type Rule } from './validate.ts';
-
-const EVERYONE: Role[] = ['operator', 'quality', 'manager'];
-const AUDITORS: Role[] = ['quality', 'manager'];
-const OPERATIONS: Role[] = ['operator', 'manager'];
-const QUALITY: Role[] = ['quality'];
-const MANAGER: Role[] = ['manager'];
+import { registerYardActions } from './yard.ts';
 
 export const ORDER_ACTIONS = ['pick', 'ready', 'ship', 'reallocate', 'cancel'] as const;
-export const SIMULATOR_COMMANDS = ['normal', 'cooling-failure', 'sensor-offline', 'sensor-drift', 'door-open'] as const;
-
-const ROLE_NAMES: Record<Role, string> = { operator: 'operação', quality: 'qualidade', manager: 'gestão' };
-
-function allowed(s: Session, roles: Role[]): boolean {
-  return s.roles.some((r) => roles.includes(r));
-}
-
-function deny(reply: FastifyReply, roles: Role[]) {
-  return reply.code(403).send({ error: `ação exclusiva do perfil ${roles.map((r) => ROLE_NAMES[r]).join(' ou ')}` });
-}
+export const SIMULATOR_COMMANDS = [
+  'normal', 'cooling-failure', 'sensor-offline', 'sensor-drift', 'door-open', 'truck-arrival', 'rush-hour', 'reader-offline',
+] as const;
 
 interface ReadRoute {
   path: string;
@@ -65,6 +52,13 @@ const READS: ReadRoute[] = [
     query: { status: rules.status, lotId: rules.uuid },
   },
   { path: '/api/orders/:id', roles: EVERYONE, service: 'orders', params: { id: rules.uuid }, upstreamPath: (p) => `/orders/${p['id']}` },
+  { path: '/api/yard', roles: EVERYONE, service: 'yard', upstreamPath: () => '/yard' },
+  {
+    path: '/api/yard/visits', roles: EVERYONE, service: 'yard', upstreamPath: () => '/visits',
+    query: { status: rules.oneOf('WAITING', 'CALLED', 'DOCKED', 'RELEASED', 'DEPARTED'), limit: rules.int(1, 200), before: rules.int(1, 999_999_999) },
+  },
+  { path: '/api/yard/visits/:id', roles: EVERYONE, service: 'yard', params: { id: rules.uuid }, upstreamPath: (p) => `/visits/${p['id']}` },
+  { path: '/api/yard/report', roles: EVERYONE, service: 'yard', upstreamPath: () => '/report', query: { hours: rules.int(1, 2160) } },
   {
     path: '/api/timeline/:correlationId', roles: EVERYONE, service: 'audit', params: { correlationId: rules.uuid },
     upstreamPath: (p) => `/timeline/${p['correlationId']}`,
@@ -114,63 +108,7 @@ export function registerApi(app: FastifyInstance, deps: Deps): void {
 
   // ------------------------------------------------------------------ audited actions
 
-  interface Attempt {
-    req: FastifyRequest;
-    session: Session;
-    action: ActionName;
-    target: { kind: TargetKind; id: string };
-    correlationId: string;
-  }
-
-  async function record(a: Attempt, outcome: Outcome, reason: string | null): Promise<void> {
-    const envelope = userActionEnvelope(
-      {
-        requestId: a.req.id,
-        actor: { kind: 'user', id: a.session.sub.slice(0, 64), name: a.session.name.slice(0, 128), roles: a.session.roles },
-        action: a.action,
-        target: { kind: a.target.kind, id: a.target.id.slice(0, 64) },
-        outcome,
-        reason: reason === null ? null : reason.slice(0, 500),
-        at: new Date().toISOString(),
-      },
-      a.correlationId,
-    );
-    try {
-      await deps.audit.publish(envelope);
-    } catch (err) {
-      // The action itself already has its own event in the service that executed it (outbox).
-      a.req.log.error({ err: err instanceof Error ? err.message : 'erro', action: a.action, outcome }, 'ação sem registro na trilha');
-    }
-  }
-
-  /** Runs an action: profile check (denied attempts are recorded too), validation, call, record. */
-  async function act(
-    a: Attempt,
-    reply: FastifyReply,
-    roles: Role[],
-    run: () => Promise<{ status: number; body: unknown }>,
-    summary?: (body: unknown) => string | null,
-  ) {
-    if (!allowed(a.session, roles)) {
-      await record(a, 'DENIED', `perfil ${a.session.roles.join(', ')} não pode executar ${a.action}`);
-      return deny(reply, roles);
-    }
-    let res: { status: number; body: unknown };
-    try {
-      res = await run();
-    } catch (err) {
-      const status = (err as { statusCode?: number }).statusCode;
-      if (status === 400) {
-        await record(a, 'FAILED', (err as Error).message);
-      }
-      throw err;
-    }
-    const ok = res.status >= 200 && res.status < 300;
-    const outcome: Outcome = ok ? 'ALLOWED' : res.status === 403 ? 'DENIED' : 'FAILED';
-    const error = (res.body as { error?: unknown } | null)?.error;
-    await record(a, outcome, ok ? (summary?.(res.body) ?? null) : typeof error === 'string' ? error : `HTTP ${res.status}`);
-    return reply.code(res.status).send(res.body);
-  }
+  const act = makeAct(deps);
 
   /** The excursion a hold belongs to, so the attempt shows in that excursion's timeline. */
   async function excursionOfHold(holdId: string, s: Session, requestId: string): Promise<string | undefined> {
@@ -180,7 +118,7 @@ export function registerApi(app: FastifyInstance, deps: Deps): void {
     return typeof id === 'string' && rules.uuid(id) ? id : undefined;
   }
 
-  app.post('/api/holds/:id/decision', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/api/holds/:id/decision', ACTION_LIMIT, async (req, reply) => {
     const s = sessionOf(req);
     const id = param((req.params as Record<string, unknown>)['id'], rules.uuid, 'id');
     const raw = (req.body ?? {}) as Record<string, unknown>;
@@ -196,7 +134,7 @@ export function registerApi(app: FastifyInstance, deps: Deps): void {
     });
   });
 
-  app.post('/api/orders/:id/:action', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/api/orders/:id/:action', ACTION_LIMIT, async (req, reply) => {
     const s = sessionOf(req);
     const p = req.params as Record<string, unknown>;
     const id = param(p['id'], rules.uuid, 'id');
@@ -228,22 +166,28 @@ export function registerApi(app: FastifyInstance, deps: Deps): void {
           body: t ? { command, target: t } : { command },
         });
       },
-      (resBody) => {
-        const m = (resBody as { message?: unknown } | null)?.message;
-        return typeof m === 'string' ? m : null;
+      {
+        summary: (answer) => {
+          const m = (answer as { message?: unknown } | null)?.message;
+          return typeof m === 'string' ? m : null;
+        },
       });
   });
+
+  registerYardActions(app, deps, act);
 
   app.post('/api/audit/verify', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const s = sessionOf(req);
     return act({ req, session: s, action: 'audit.verify', target: { kind: 'AUDIT_CHAIN', id: 'audit' }, correlationId: randomUUID() }, reply, AUDITORS,
       () => upstream.request(cfg.upstream.audit, '/verify', { token: s.accessToken, requestId: req.id, timeoutMs: 70_000 }),
-      (resBody) => {
-        const r = resBody as { valid?: boolean; checked?: number; firstBroken?: { seq?: number; kind?: string } } | null;
-        if (r?.valid) {
-          return `cadeia íntegra: ${r.checked ?? 0} registros conferidos`;
-        }
-        return `cadeia com problema no registro ${r?.firstBroken?.seq ?? '?'} (${r?.firstBroken?.kind ?? '?'})`;
+      {
+        summary: (answer) => {
+          const r = answer as { valid?: boolean; checked?: number; firstBroken?: { seq?: number; kind?: string } } | null;
+          if (r?.valid) {
+            return `cadeia íntegra: ${r.checked ?? 0} registros conferidos`;
+          }
+          return `cadeia com problema no registro ${r?.firstBroken?.seq ?? '?'} (${r?.firstBroken?.kind ?? '?'})`;
+        },
       });
   });
 }

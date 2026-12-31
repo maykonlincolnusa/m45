@@ -32,7 +32,7 @@ var (
 	typeRe     = regexp.MustCompile(`^torre\.[a-z]+(\.[a-z]+)+\.v[0-9]+$`)
 	timeRe     = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`)
 	versionRe  = regexp.MustCompile(`\.v[0-9]+$`)
-	knownSrc   = map[string]bool{"/torre/telemetry": true, "/torre/inventory": true, "/torre/orders": true, "/torre/audit": true, "/torre/bff": true}
+	knownSrc   = map[string]bool{"/torre/telemetry": true, "/torre/inventory": true, "/torre/orders": true, "/torre/yard": true, "/torre/audit": true, "/torre/bff": true}
 	outcomes   = map[string]bool{"ALLOWED": true, "DENIED": true, "FAILED": true}
 	actorKinds = map[string]bool{"user": true, "system": true}
 	// Fields of the event data that say who acted, in the order they are looked up.

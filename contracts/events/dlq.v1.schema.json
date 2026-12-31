@@ -8,7 +8,7 @@
       "type": "object",
       "required": ["originalTopic", "partition", "offset", "key", "consumerGroup", "attempts", "firstFailedAt", "failedAt", "error", "payloadBase64"],
       "properties": {
-        "originalTopic": { "enum": ["telemetry.events.v1", "inventory.events.v1", "orders.events.v1", "audit.actions.v1"] },
+        "originalTopic": { "enum": ["telemetry.events.v1", "inventory.events.v1", "orders.events.v1", "yard.events.v1", "audit.actions.v1"] },
         "partition": { "type": "integer", "minimum": 0 },
         "offset": { "type": "integer", "minimum": 0 },
         "key": { "oneOf": [{ "type": "string", "maxLength": 256 }, { "type": "null" }] },

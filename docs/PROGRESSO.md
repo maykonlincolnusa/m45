@@ -11,9 +11,69 @@
 | 6. Painel e cena completa | Concluída | 2026-12-23 |
 | 7. Endurecimento e README | Em andamento (teste de carga feito) | 2026-12-23 |
 | 8. Nuvem portável (Kubernetes + Terraform: Azure, AWS, Google Cloud, Oracle Cloud) | Planejada ([0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md)); nenhum recurso em nuvem criado | |
-| 9. Logística: pátio, docas e tempo de espera dos caminhões | Em andamento (parte 1 concluída) | 2026-12-31 |
+| 9. Logística: pátio, docas e tempo de espera dos caminhões | Em andamento (partes 1 e 2 concluídas) | 2026-12-31 |
 
 Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-seguranca.md)): ativa desde 2026-12-23, entre as Etapas 4 e 5, e cresce a cada etapa.
+
+## Etapa 9, parte 2: pátio e docas (2026-12-31)
+
+### Feito
+
+- Serviço novo `yard` (Go), com banco, credenciais e tópico próprios (`yard.events.v1`, o sexto): permanência de cada caminhão, relógio de espera, alerta antes do limite, sugestão de doca com aprovação de uma pessoa e comprovante com os registros da trilha ([0023](decisoes/0023-patio-e-docas.md)).
+- Tela "Pátio e docas", comprovante por caminhão e contadores do pátio no modo TV.
+- Leitores simulados da portaria e das docas, cada um com a própria credencial MQTT.
+- `db-init`: cria a cada subida os bancos e papéis que faltarem, sem tocar nos que existem. Uma instalação antiga ganha o pátio sem perder dados.
+
+### Problemas encontrados e corrigidos
+
+- Um caractere nulo numa mensagem MQTT parava a leitura de todos os sensores. A mensagem agora é recusada, e as outras seguem.
+- Serviço sem resposta aparecia no painel como zero, em verde. Agora aparece como desconhecido.
+- Uma atualização com falha apagava o texto que a pessoa estava digitando.
+- No celular, a página passava da largura da tela, e um aviso cobria uma doca.
+
+### Teste: `scripts/test.sh --keep-data`, sobre os dados de uma instalação em uso (2026-12-31, das 18:43 às 19:01)
+
+A rodada completa reprovou em 2 verificações. Todas as outras passaram:
+
+```text
+====================== 45 passed, 154 deselected in 2.63s ======================
+[18:43:24]    ok: pytest static
+[18:43:25]    ok: exatamente os 6 tópicos do catálogo
+===================== 21 passed, 178 deselected in 14.92s ======================
+[18:43:45]    ok: pytest infra
+=========== 5 failed, 46 passed, 148 deselected in 498.70s (0:08:18) ===========
+[18:52:08]    FALHOU: pytest acceptance
+=========== 1 failed, 64 passed, 134 deselected in 221.37s (0:03:41) ===========
+[18:55:53]    FALHOU: pytest security
+============================== 12 passed in 0.68s ==============================
+[18:55:55]    ok: pytest web
+[18:55:56]    ok: só web, bff e Keycloak, e só em 127.0.0.1
+[18:56:49]    ok: nenhuma leitura nem chegada perdida com os serviços parados
+[18:58:16]    ok: quarentena aplicada depois da volta do estoque, sem perda
+[19:01:02]    ok: cena completa no navegador
+[19:01:44]    ok: comportamento do painel
+[19:01:47]    ok: logs sem segredo
+[19:01:51]    ok: sem emulação
+[19:01:57] 2 verificação(ões) falharam
+```
+
+As causas estavam nos testes, não nos serviços:
+
+- 2 testes de pedidos: faltava uma importação;
+- 3 testes de estoque: supunham que nenhum lote tinha sido reprovado antes. Na nova rodada, um quarto teste mostrou a mesma suposição;
+- varredura de portas: com a máquina ocupada, portas demoravam a responder. Agora a varredura repete a pergunta e só termina quando cada porta abriu ou recusou.
+
+Só os arquivos corrigidos foram executados de novo, não a rodada inteira:
+
+```text
+acceptance/test_orders.py                          8 passed
+acceptance/test_inventory.py                       8 passed in 94.24s
+security/test_security.py -k ports_are_open       11 passed, 35 deselected in 126.66s
+```
+
+### Memória
+
+No fim da rodada, 1385 MiB em uso (`docker stats`), com o pátio em 14 de 48 MiB. A soma dos limites do compose é de 2688 MiB ([0002](decisoes/0002-orcamento-de-memoria.md)).
 
 ## Etapa 9, parte 1: sem API de temperatura (2026-12-31)
 
