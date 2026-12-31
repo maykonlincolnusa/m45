@@ -121,6 +121,7 @@ export const EVENT_LABEL = {
   'torre.yard.dock.suggested.v1': 'Doca sugerida',
   'torre.yard.suggestion.decided.v1': 'Sugestão respondida',
   'torre.yard.dock.status.changed.v1': 'Doca mudou de situação',
+  'torre.alerts.occurrence.changed.v1': 'Ocorrência mudou',
   'torre.audit.user.action.v1': 'Ação de usuário',
   'torre.audit.invalid.message.v1': 'Mensagem inválida registrada',
   'torre.dlq.message.v1': 'Mensagem isolada na fila de inválidas',
@@ -141,6 +142,8 @@ export const ACTION_LABEL = {
   'dock.refuse': 'recusar a doca sugerida',
   'dock.block': 'bloquear uma doca',
   'dock.unblock': 'liberar uma doca bloqueada',
+  'alert.acknowledge': 'assumir uma ocorrência',
+  'alert.close': 'encerrar uma ocorrência',
   'simulator.command': 'comandar o simulador',
   'audit.verify': 'verificar a trilha',
 };

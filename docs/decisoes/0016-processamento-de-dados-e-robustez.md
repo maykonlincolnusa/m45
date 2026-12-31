@@ -10,7 +10,7 @@ Uma instalação real recebe leituras contínuas de muitos sensores e eventos de
 
 | Princípio | Como está na TORRE | Prova automatizada |
 | --- | --- | --- |
-| Log de eventos como espinha dorsal | Serviços se integram por 6 tópicos Kafka, não por chamadas encadeadas | Contratos validados em toda publicação e consumo |
+| Log de eventos como espinha dorsal | Serviços se integram por 7 tópicos Kafka, não por chamadas encadeadas | Contratos validados em toda publicação e consumo |
 | Ordem por chave, paralelismo entre chaves | Chave = zona, pedido ou permanência no pátio. A mesma chave é processada uma vez por vez, chaves diferentes em paralelo (o mesmo efeito do modelo de atores) | Aceite 4 (mesma mensagem 3 vezes) |
 | Sem escrita dupla | Outbox: o dado e o evento são gravados na mesma transação | Reinício da telemetria e do estoque sem perda |
 | Efeito único com reentrega | Consumidor grava o id do evento na mesma transação do efeito | Aceite 4 |

@@ -14,6 +14,8 @@ import (
 type Check struct {
 	Name string
 	Fn   func(ctx context.Context) error
+	// Warning: the problem is reported, but the service still answers and stays ready.
+	Warning bool
 }
 
 // RegisterHealth adds /health/live (process up) and /health/ready (every dependency reachable).
@@ -30,6 +32,9 @@ func RegisterHealth(mux *http.ServeMux, checks []Check) {
 			if err := c.Fn(ctx); err != nil {
 				// Anonymous endpoint: only UP/DOWN here, the reason goes to the log.
 				result[c.Name] = "DOWN"
+				if c.Warning {
+					continue
+				}
 				slog.Warn("prontidão: dependência indisponível", "check", c.Name, "err", err)
 				status = http.StatusServiceUnavailable
 			} else {

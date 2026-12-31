@@ -97,11 +97,12 @@ def test_01_full_scene_through_the_panel():
 
         # 1. The manager watches the Torre live.
         login(page, "gestor.demo")
+        page.get_by_role("navigation").get_by_role("link", name="Temperatura").click()
         already_blocked = {o["orderId"] for o in get(page, "/api/orders?status=BLOCKED")["orders"]}
         zone = page.locator("article.zone", has_text="CF-01")
         expect(zone.get_by_text("Normal").first).to_be_visible()
         expect(page.get_by_text("Ao vivo", exact=True)).to_be_visible()
-        say(page, "1. O gestor acompanha a Torre ao vivo: câmaras, sensores, quarentenas e pedidos.", PAUSE + 1)
+        say(page, "1. O gestor acompanha as câmaras ao vivo: temperatura, sensores, quarentenas e pedidos.", PAUSE + 1)
 
         # 2. Cooling failure in CF-01.
         page.get_by_role("button", name="Falha de refrigeração na CF-01").click()
@@ -125,9 +126,20 @@ def test_01_full_scene_through_the_panel():
         zero = re.compile(r"^\s*0\s*$")
         expect(page.locator(".stat", has_text="lotes em quarentena").locator(".stat-value")).not_to_have_text(zero, timeout=30_000)
         expect(page.locator(".stat", has_text="pedidos bloqueados").locator(".stat-value")).not_to_have_text(zero, timeout=30_000)
+        expect(zone.get_by_text("Em risco agora")).to_be_visible(timeout=30_000)  # products, owners and orders of this room
+        expect(page.locator("a.front", has_text="Separação e expedição")).to_contain_text("retido", timeout=30_000)
         step(f"   {len(holds)} lote(s) em quarentena e {len(blocked)} pedido(s) bloqueado(s) pela excursão {exc_id}")
         page.wait_for_timeout(int(1000 * PAUSE))
         shot(page, "torre-excursao-aberta")
+        # The home gathers it: the excursion is the first thing to solve, and the manager takes it.
+        page.get_by_role("navigation").get_by_role("link", name="Torre").click()
+        first = page.locator("li.occ", has_text="CF-01 está fora da faixa")
+        expect(first).to_be_visible(timeout=30_000)
+        first.get_by_role("button", name=re.compile("^Assumir ")).click()
+        expect(first.get_by_text("com gestor.demo")).to_be_visible(timeout=15_000)
+        shot(page, "torre-o-que-resolver")
+        say(page, "A Torre põe a excursão no topo da fila, e o gestor assume: todos veem quem está cuidando.")
+        page.get_by_role("navigation").get_by_role("link", name="Temperatura").click()
         if SHOT_DIR:
             tv = ctx.new_page()
             tv.goto(f"{PANEL}/tv")
@@ -142,7 +154,7 @@ def test_01_full_scene_through_the_panel():
         say(page, "O gráfico da zona mostra a faixa permitida (verde) e o período fora da faixa (vermelho).")
 
         # 5. Recovery: the excursion closes, no lot is released by that.
-        page.get_by_role("navigation").get_by_role("link", name="Torre").click()
+        page.get_by_role("navigation").get_by_role("link", name="Temperatura").click()
         page.get_by_role("button", name="Tudo normal").click()
         say(page, "5. A refrigeração volta. A excursão encerra depois de 30 s dentro da faixa, e nenhum lote é liberado por isso.")
         expect(zone.get_by_text("Normal").first).to_be_visible(timeout=300_000)
@@ -153,12 +165,12 @@ def test_01_full_scene_through_the_panel():
         # 6. Quality releases one lot and rejects another, with a justification.
         logout(page)
         login(page, "qualidade.demo")
-        page.get_by_role("navigation").get_by_role("link", name="Quarentena").click()
+        page.get_by_role("navigation").get_by_role("link", name="Qualidade").click()
         cards = page.locator("article.hold")
         expect(cards.first).to_be_visible()
         count = cards.count()
         assert count >= 2, f"esperava pelo menos 2 lotes em quarentena, há {count}"
-        shot(page, "quarentena")
+        shot(page, "qualidade")
         say(page, "6. A qualidade analisa cada lote com os dados da excursão. Liberar ou reprovar exige justificativa.")
         expect(cards.first.get_by_role("button", name="Liberar lote")).to_be_disabled()
         cards.first.locator("textarea").fill("Estudo de estabilidade cobre o pico registrado por este período. Lote liberado.")

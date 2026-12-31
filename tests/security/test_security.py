@@ -24,6 +24,7 @@ import pytest
 # and two top-level "conftest" modules would shadow each other.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "acceptance"))
 from helpers import INVENTORY, ORDERS, TELEMETRY, auth, env, token  # noqa: E402
+from alerts import ALERTS  # noqa: E402
 from yard import YARD  # noqa: E402
 
 AUDIT = "http://audit:8080"
@@ -47,6 +48,7 @@ EXPECTED_PORTS = {
     "inventory": {8080: "API interna (token obrigatório)", 8081: "gRPC (só token do serviço de pedidos)"},
     "orders": {8080: "API interna (token obrigatório)"},
     "yard": {8080: "API interna do pátio (token obrigatório; mudança só para operator e manager)"},
+    "alerts": {8080: "API interna da central (token obrigatório; o viewer só lê o quadro)"},
     "audit": {8080: "API interna da trilha (token obrigatório; busca e verificação só para quality e manager)"},
     "simulator": {8090: "controle do simulador (segredo compartilhado)"},
     "bff": {4000: "API do painel (sessão obrigatória em /api; testes em test_bff_security.py)"},
@@ -65,6 +67,8 @@ ROUTES = {
     YARD: [("GET", "/yard"), ("GET", "/visits"), ("GET", f"/visits/{FAKE}"), ("GET", "/report"), ("POST", "/visits"),
            ("POST", f"/visits/{FAKE}/call"), ("POST", f"/visits/{FAKE}/step"), ("POST", f"/suggestions/{FAKE}/decision"),
            ("POST", "/docks/DOCA-01/status"), ("GET", "/rota-que-nao-existe")],
+    ALERTS: [("GET", "/board"), ("GET", "/occurrences"), ("GET", f"/occurrences/{FAKE}"), ("GET", "/report"),
+             ("POST", f"/occurrences/{FAKE}/acknowledge"), ("POST", f"/occurrences/{FAKE}/close"), ("GET", "/rota-que-nao-existe")],
 }
 
 LEAK_MARKERS = ["exception", "   at ", "stack", "npgsql", "system.", "microsoft.", "/app/", "/src/", "goroutine", "panic",
@@ -154,7 +158,7 @@ def test_every_route_needs_a_token_and_unknown_routes_look_the_same(base):
         assert_no_leak(r, f"{method} {base}{path}")
 
 
-@pytest.mark.parametrize("base", [TELEMETRY, INVENTORY, ORDERS, YARD, AUDIT, BFF])
+@pytest.mark.parametrize("base", [TELEMETRY, INVENTORY, ORDERS, YARD, ALERTS, AUDIT, BFF])
 def test_health_is_anonymous_but_says_only_up_or_down(base):
     for path in ("/health/live", "/health/ready"):
         r = httpx.get(base + path, timeout=10)
@@ -193,7 +197,7 @@ def forged_tokens() -> dict[str, str]:
     }
 
 
-PROTECTED = [(TELEMETRY, "/zones"), (INVENTORY, "/holds"), (ORDERS, "/orders"), (YARD, "/yard"), (AUDIT, "/verify")]
+PROTECTED = [(TELEMETRY, "/zones"), (INVENTORY, "/holds"), (ORDERS, "/orders"), (YARD, "/yard"), (ALERTS, "/board"), (AUDIT, "/verify")]
 
 
 @pytest.mark.parametrize("base,path", PROTECTED)
@@ -263,7 +267,8 @@ def test_sql_injection_in_queries_returns_nothing_extra():
             assert len(r.json()["balances"]) < total, f"busca {s!r} devolveu todo o estoque"
         assert_no_leak(r, f"/lots?q={s!r}")
         for base, path, key in ((ORDERS, "/orders", "status"), (INVENTORY, "/holds", "zone"), (TELEMETRY, "/excursions", "zone"),
-                                (YARD, "/visits", "status"), (YARD, "/visits", "before"), (YARD, "/report", "hours")):
+                                (YARD, "/visits", "status"), (YARD, "/visits", "before"), (YARD, "/report", "hours"),
+                                (ALERTS, "/occurrences", "status"), (ALERTS, "/occurrences", "before"), (ALERTS, "/report", "hours")):
             r = httpx.get(base + path, params={key: s}, headers=h, timeout=10)
             assert r.status_code in (200, 400), (base, path, s, r.status_code)
             assert_no_leak(r, f"{base}{path}?{key}={s!r}")
@@ -369,7 +374,7 @@ def test_oversized_headers_and_odd_requests_do_not_break_the_services():
 
 def test_ids_that_are_not_uuids_are_refused_without_detail():
     h = auth()
-    for base, path in ((ORDERS, "/orders/1 OR 1=1"), (INVENTORY, "/holds/'; select 1; --"), (TELEMETRY, "/excursions/x' OR 'a'='a"), (YARD, "/visits/x' OR 'a'='a")):
+    for base, path in ((ORDERS, "/orders/1 OR 1=1"), (INVENTORY, "/holds/'; select 1; --"), (TELEMETRY, "/excursions/x' OR 'a'='a"), (YARD, "/visits/x' OR 'a'='a"), (ALERTS, "/occurrences/x' OR 'a'='a")):
         r = httpx.get(base + path, headers=h, timeout=10)
         assert r.status_code in (400, 404), f"{base}{path}: {r.status_code}"
         assert_no_leak(r, base + path)

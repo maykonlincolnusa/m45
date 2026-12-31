@@ -46,6 +46,23 @@ function Yard({ yard }) {
   );
 }
 
+function Alerts({ alerts }) {
+  if (!alerts) {
+    return (
+      <Notice tone="warn" icon="alert">
+        Central de alertas sem resposta no momento. Os números abaixo continuam atualizados.
+      </Notice>
+    );
+  }
+  return (
+    <div className="tv-totals" aria-label="Ocorrências">
+      <Total label="ocorrências abertas" value={alerts.open} tone={alerts.open ? 'warn' : 'ok'} icon={alerts.open ? 'alert' : 'check'} />
+      <Total label="críticas" value={alerts.critical} tone={alerts.critical ? 'crit' : 'ok'} icon={alerts.critical ? 'stop' : 'check'} />
+      <Total label="sem ninguém cuidando" value={alerts.unassigned} tone={alerts.unassigned ? 'warn' : 'ok'} icon={alerts.unassigned ? 'clock' : 'check'} />
+    </div>
+  );
+}
+
 function Zone({ zone, cap }) {
   const s = ZONE_STATUS[zone.status];
   return (
@@ -142,6 +159,7 @@ export default function TvPage() {
             <Total label="pedidos bloqueados" value={count(t.blockedOrders, cap)} tone={t.blockedOrders ? 'crit' : 'ok'} icon="lock" />
             <Total label="sensores sem sinal" value={t.sensorsWithoutSignal} tone={t.sensorsWithoutSignal ? 'warn' : 'ok'} icon="nosignal" />
           </div>
+          <Alerts alerts={snap.alerts} />
           <Yard yard={snap.yard} />
           <div className="tv-zones">
             {snap.zones.map((z) => (

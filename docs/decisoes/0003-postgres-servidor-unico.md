@@ -10,7 +10,7 @@ O projeto pede um servidor PostgreSQL com um banco e um usuário por serviço, e
 ## Decisão
 
 - **Um servidor** com a imagem `timescale/timescaledb:2.24.0-pg18-oss`. A extensão é criada **apenas** no banco `telemetry`. Nos outros bancos ela não existe.
-- Bancos: `inventory`, `orders`, `telemetry`, `yard`, `audit`, `keycloak`.
+- Bancos: `inventory`, `orders`, `telemetry`, `yard`, `alerts`, `audit`, `keycloak`.
 - Dois papéis por serviço:
   - `<serviço>_owner`: dono do schema, usado só pelas migrações.
   - `<serviço>_app`: usado pelo serviço em execução, só com permissão de manipular dados.

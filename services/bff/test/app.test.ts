@@ -16,11 +16,12 @@ const HOLD = '3e8b5c3a-0e4f-4071-9c32-333333333301';
 const EXCURSION = '7d9e2c1a-3b4f-4a6e-9c2d-1e5f8a7b6c01';
 const VISIT = '1b6f0c2d-5a4e-4d3c-8b2a-222222222201';
 const SUGGESTION = '2c7a1d3e-6b5f-4e4d-9c3b-444444444401';
+const OCCURRENCE = '4d8b2e4f-7c6a-4f5e-8d4c-555555555501';
 
 const cfg = loadConfig({
   WEB_ORIGIN: WEB, PUBLIC_URL: 'http://localhost:4000', OIDC_ISSUER: 'http://idp.test/realms/torre',
   OIDC_CLIENT_ID: 'torre-bff', OIDC_CLIENT_SECRET: 'x', SESSION_SECRET: 'k'.repeat(40), COOKIE_SECURE: 'false',
-  TELEMETRY_URL: 'http://telemetry', INVENTORY_URL: 'http://inventory', ORDERS_URL: 'http://orders', YARD_URL: 'http://yard', AUDIT_URL: 'http://audit',
+  TELEMETRY_URL: 'http://telemetry', INVENTORY_URL: 'http://inventory', ORDERS_URL: 'http://orders', YARD_URL: 'http://yard', ALERTS_URL: 'http://alerts', AUDIT_URL: 'http://audit',
   SIMULATOR_URL: 'http://simulator', SIMULATOR_CONTROL_SECRET: 's', KAFKA_BROKERS: 'kafka:9092', LOG_LEVEL: 'silent',
 });
 
@@ -44,6 +45,9 @@ async function setup(roles: Role[]) {
       if (path === `/holds/${HOLD}`) return { status: 200, body: { hold: { id: HOLD, excursionId: EXCURSION } } };
       if (path === '/visits' || /^\/(visits|suggestions)\/.+\/(call|step|decision)$/.test(path)) {
         return { status: 200, body: { visit: { visitId: VISIT, visitCode: 'VIS-000042', vehicleCode: 'CAM-107', dockCode: 'DOCA-02' } } };
+      }
+      if (path.startsWith(`/occurrences/${OCCURRENCE}/`)) {
+        return { status: 200, body: { occurrence: { occurrenceId: OCCURRENCE, code: 'OC-000007', label: 'CAM-107', correlationId: VISIT } } };
       }
       return { status: 200, body: { ok: true } };
     },
@@ -242,6 +246,34 @@ test('pátio: a qualidade só lê; bloquear doca é da gestão; toda negativa fi
   }
 });
 
+test('ocorrências: assumir e encerrar vão com o token da pessoa e ficam na história certa', async () => {
+  const { app, published, calls } = await setup(['operator']);
+  const { cookie, csrf } = await login(app);
+  const cases: [string, object, object, string][] = [
+    ['acknowledge', {}, {}, 'alert.acknowledge'],
+    ['close', { as: 'RESOLVED', justification: ' Mensagem conferida e reenviada. ' }, { as: 'RESOLVED', justification: 'Mensagem conferida e reenviada.' }, 'alert.close'],
+  ];
+  for (const [step, payload, sent, action] of cases) {
+    const r = await post(app, `/api/alerts/occurrences/${OCCURRENCE}/${step}`, cookie.value, csrf, payload);
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual(calls.at(-1), { path: `/occurrences/${OCCURRENCE}/${step}`, body: sent, token: 'at-operator' });
+    const ev = published.at(-1);
+    assert.deepEqual([ev?.data.action, ev?.data.outcome, ev?.data.target, ev?.correlationid, ev?.data.reason],
+      [action, 'ALLOWED', { kind: 'OCCURRENCE', id: OCCURRENCE }, VISIT, 'OC-000007 · CAM-107']);
+  }
+  const before = calls.length;
+  for (const [step, bad] of [['acknowledge', { user: 'outra pessoa' }], ['close', {}], ['close', { as: 'RESOLVED', justification: 'curta' }],
+    ['close', { as: 'APAGAR', justification: 'Justificativa longa o bastante.' }]] as const) {
+    assert.equal((await post(app, `/api/alerts/occurrences/${OCCURRENCE}/${step}`, cookie.value, csrf, bad)).statusCode, 400, JSON.stringify(bad));
+    assert.equal(published.at(-1)?.data.outcome, 'FAILED');
+  }
+  assert.equal(calls.length, before, 'nada inválido chega ao serviço');
+  for (const url of ['/api/alerts/board', '/api/alerts/occurrences', `/api/alerts/occurrences/${OCCURRENCE}`, '/api/alerts/report?hours=24']) {
+    assert.equal((await app.inject({ method: 'GET', url, cookies: { torre_session: cookie.value } })).statusCode, 200, url);
+  }
+  assert.equal((await app.inject({ method: 'GET', url: '/api/alerts/report?hours=99999', cookies: { torre_session: cookie.value } })).statusCode, 400);
+});
+
 test('parâmetros fora do padrão não chegam aos serviços', async () => {
   const { app, calls } = await setup(['manager']);
   const { cookie } = await login(app);
@@ -317,6 +349,10 @@ const SERVICE_ANSWERS: Record<string, unknown> = {
     visits: [{ visitId: VISIT, vehicleCode: 'CAM-SIGILO', carrierName: 'Transportadora Sigilosa', excessCents: 30000 }],
     docks: [{ code: 'DOCA-SIGILO', status: 'BLOCKED', reason: 'Motivo sigiloso' }], suggestions: [],
   },
+  '/board': {
+    totals: { open: 9, critical: 2, attention: 5, notice: 2, unassigned: 4, escalated: 1, lossCents: 41700, centsPerHour: 8900 },
+    occurrences: [{ occurrenceId: OCCURRENCE, code: 'OC-SIGILO', label: 'CAM-SIGILO', assigneeName: 'Pessoa Sigilosa' }],
+  },
   '/orders?status=BLOCKED': {
     orders: [{ orderId: 'aa8b5c3a-0e4f-4071-9c32-333333333301', orderNumber: 'PED-SIGILO-1', status: 'BLOCKED', city: 'Cidade Sigilosa', lines: [] }],
   },
@@ -361,8 +397,9 @@ test('modo TV: sem login, só zonas, temperaturas, status e contadores; nada de 
   assert.equal(r.headers['cache-control'], 'no-store');
   assert.equal(r.headers['access-control-allow-origin'], WEB);
   const snap = r.json();
-  assert.deepEqual(Object.keys(snap).sort(), ['at', 'listCap', 'totals', 'yard', 'zones']);
+  assert.deepEqual(Object.keys(snap).sort(), ['alerts', 'at', 'listCap', 'totals', 'yard', 'zones']);
   assert.deepEqual(snap.yard, { inYard: 7, waiting: 4, atRisk: 2, exceeded: 1, freeDocks: 1, docks: 3 }, 'contadores, sem valor em dinheiro');
+  assert.deepEqual(snap.alerts, { open: 9, critical: 2, unassigned: 4 }, 'contadores, sem valor nem quem assumiu');
   assert.deepEqual(snap.totals, { openExcursions: 1, quarantinedLots: 3, blockedOrders: 1, sensorsWithoutSignal: 2 });
   assert.equal(snap.zones.length, 2, 'zona com código inválido fica de fora');
   const [cf01, seca] = snap.zones;
@@ -374,10 +411,10 @@ test('modo TV: sem login, só zonas, temperaturas, status e contadores; nada de 
   assert.equal(seca.temperatureC, null, 'sem sinal não há temperatura');
   assert.deepEqual(seca.sensors, { ok: 0, noSignal: 2 });
   for (const secret of [EXCURSION, SENSOR_UUID, 'cf01-s1', 'LOTE-SIGILO', 'Depositante', 'PED-SIGILO', 'Cidade Sigilosa', 'CF01-A-01', 'script', 'farma-2-8',
-    VISIT, 'CAM-SIGILO', 'Sigilosa', 'DOCA-SIGILO', 'sigiloso', '30000', '67500']) {
+    VISIT, 'CAM-SIGILO', 'Sigilosa', 'DOCA-SIGILO', 'sigiloso', '30000', '67500', OCCURRENCE, 'OC-SIGILO', '41700', '8900']) {
     assert.ok(!r.body.includes(secret), `vazou ${secret}`);
   }
-  assert.deepEqual(calls.map((c) => c.path).sort(), ['/holds?status=OPEN', '/orders?status=BLOCKED', '/yard', '/zones']);
+  assert.deepEqual(calls.map((c) => c.path).sort(), ['/board', '/holds?status=OPEN', '/orders?status=BLOCKED', '/yard', '/zones']);
   assert.ok(calls.every((c) => c.token === 'svc-viewer'), 'só o token da conta de serviço');
 });
 
@@ -389,7 +426,7 @@ test('modo TV: parâmetro recusado, cache de 3 s para todas as telas, limite de 
   for (let i = 0; i < 125; i++) codes.push((await app.inject({ method: 'GET', url: '/tv/snapshot' })).statusCode);
   assert.equal(codes.filter((c) => c === 200).length, 118, codes.join(','));
   assert.ok(codes.slice(118).every((c) => c === 429), codes.join(','));
-  assert.equal(calls.length, 4, 'uma leitura por serviço dentro de 3 s, para quantas telas houver');
+  assert.equal(calls.length, 5, 'uma leitura por serviço dentro de 3 s, para quantas telas houver');
   assert.equal(serviceTokens(), 1);
 });
 
@@ -400,10 +437,11 @@ test('modo TV: falha de um serviço vira 503 sem detalhe interno', async () => {
   assert.deepEqual(r.json(), { error: 'dados indisponíveis no momento' });
 });
 
-test('modo TV: pátio fora do ar não esconde as câmaras', async () => {
-  const { app } = await setupTv((path) => (path === '/yard' ? { status: 502, body: { error: 'serviço indisponível' } } : { status: 200, body: SERVICE_ANSWERS[path] }));
+test('modo TV: pátio e central fora do ar não escondem as câmaras', async () => {
+  const { app } = await setupTv((path) => (path === '/yard' || path === '/board' ? { status: 502, body: { error: 'serviço indisponível' } } : { status: 200, body: SERVICE_ANSWERS[path] }));
   const r = await app.inject({ method: 'GET', url: '/tv/snapshot' });
   assert.equal(r.statusCode, 200);
   assert.equal(r.json().yard, null);
+  assert.equal(r.json().alerts, null, 'sem resposta é desconhecido, não zero');
   assert.equal(r.json().zones.length, 2);
 });

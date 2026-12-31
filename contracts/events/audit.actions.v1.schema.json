@@ -26,6 +26,8 @@
             "dock.refuse",
             "dock.block",
             "dock.unblock",
+            "alert.acknowledge",
+            "alert.close",
             "simulator.command",
             "audit.verify"
           ]
@@ -34,7 +36,7 @@
           "type": "object",
           "required": ["kind", "id"],
           "properties": {
-            "kind": { "enum": ["HOLD", "ORDER", "VISIT", "SUGGESTION", "DOCK", "SIMULATOR", "AUDIT_CHAIN"] },
+            "kind": { "enum": ["HOLD", "ORDER", "VISIT", "SUGGESTION", "DOCK", "OCCURRENCE", "SIMULATOR", "AUDIT_CHAIN"] },
             "id": { "type": "string", "minLength": 1, "maxLength": 64 }
           },
           "additionalProperties": false

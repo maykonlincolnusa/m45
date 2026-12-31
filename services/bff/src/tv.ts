@@ -2,7 +2,7 @@
 // only zones, temperatures, statuses and counters. Every field is rebuilt here from what the services
 // answer, so nothing passes through by accident: no person, lot, order, truck, amount, position or
 // identifier leaves this file, and nothing here changes anything. The services are read with this API's own
-// service account (profile viewer), which they accept on four reads only.
+// service account (profile viewer), which they accept on five reads only.
 
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from './context.ts';
@@ -37,10 +37,18 @@ export interface TvYard {
   docks: number;
 }
 
+/** Counters of the central of occurrences; null when it does not answer: unknown is not "nothing to do". */
+export interface TvAlerts {
+  open: number;
+  critical: number;
+  unassigned: number;
+}
+
 export interface TvSnapshot {
   at: string;
   zones: TvZone[];
   yard: TvYard | null;
+  alerts: TvAlerts | null;
   totals: { openExcursions: number; quarantinedLots: number; blockedOrders: number; sensorsWithoutSignal: number };
   listCap: number;
 }
@@ -65,21 +73,18 @@ function list(body: unknown, key: string): Record<string, unknown>[] {
   return v.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null);
 }
 
-function yardCounters(body: unknown): TvYard | null {
+/** Only the named counters of an answer's totals; null when there is no such answer. */
+function counters<K extends string>(body: unknown, ...keys: K[]): Record<K, number> | null {
   const t = (body as { totals?: Record<string, unknown> } | null)?.totals;
   if (!t || typeof t !== 'object') {
     return null;
   }
-  const count = (key: string) => Math.max(0, Math.trunc(num(t[key]) ?? 0));
-  return {
-    inYard: count('inYard'), waiting: count('waiting'), atRisk: count('atRisk'), exceeded: count('exceeded'),
-    freeDocks: count('freeDocks'), docks: count('docks'),
-  };
+  return Object.fromEntries(keys.map((k) => [k, Math.max(0, Math.trunc(num(t[k]) ?? 0))])) as Record<K, number>;
 }
 
 /** Pure: from the service answers to the snapshot the screen receives. */
 export function buildSnapshot(
-  zonesBody: unknown, holdsBody: unknown, ordersBody: unknown, yardBody: unknown, now: Date = new Date(),
+  zonesBody: unknown, holdsBody: unknown, ordersBody: unknown, yardBody: unknown, alertsBody: unknown, now: Date = new Date(),
 ): TvSnapshot {
   const holds = list(holdsBody, 'holds');
   const orders = list(ordersBody, 'orders');
@@ -118,7 +123,8 @@ export function buildSnapshot(
   return {
     at: now.toISOString(),
     zones,
-    yard: yardCounters(yardBody),
+    yard: counters(yardBody, 'inYard', 'waiting', 'atRisk', 'exceeded', 'freeDocks', 'docks'),
+    alerts: counters(alertsBody, 'open', 'critical', 'unassigned'),
     totals: {
       openExcursions: zones.filter((z) => z.excursion !== null).length,
       quarantinedLots: holds.length,
@@ -158,13 +164,14 @@ export class TvBoard {
       }
       return r.body;
     };
-    const [zones, holds, orders, yard] = await Promise.all([
+    const [zones, holds, orders, yard, alerts] = await Promise.all([
       read(cfg.upstream.telemetry, '/zones'),
       read(cfg.upstream.inventory, '/holds?status=OPEN'),
       read(cfg.upstream.orders, '/orders?status=BLOCKED'),
       read(cfg.upstream.yard, '/yard').catch(() => null), // a yard that is down does not hide the cold rooms
+      read(cfg.upstream.alerts, '/board').catch(() => null),
     ]);
-    const value = buildSnapshot(zones, holds, orders, yard);
+    const value = buildSnapshot(zones, holds, orders, yard, alerts);
     this.#cached = { at: Date.now(), value };
     return value;
   }

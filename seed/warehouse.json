@@ -345,6 +345,27 @@
       }
     ]
   },
+  "alerts": {
+    "horizonMinutes": 120,
+    "profiles": {
+      "padrao": {
+        "acknowledgeSeconds": {
+          "CRITICAL": 600,
+          "ATTENTION": 1800
+        }
+      },
+      "demo": {
+        "acknowledgeSeconds": {
+          "CRITICAL": 60,
+          "ATTENTION": 180
+        }
+      }
+    },
+    "slow": {
+      "minSamples": 8,
+      "deviations": 3
+    }
+  },
   "positions": [
     {
       "code": "CF-01-A-01-1",

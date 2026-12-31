@@ -6,101 +6,17 @@ package yard
 import (
 	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/twmb/franz-go/pkg/kgo"
 
+	"torre.example/services/internal/contracttest"
 	"torre.example/services/internal/platform"
 )
 
-const schemaBase = "https://torre.example/contracts/events/"
-
-type catalogEntry struct {
-	Type, Topic, Schema, SubjectField string
-}
-
-func contractsDir() string {
-	if d := os.Getenv("CONTRACTS_DIR"); d != "" {
-		return d
-	}
-	return filepath.Join("..", "..", "..", "..", "contracts", "events")
-}
-
-func loadContracts(t *testing.T) (*jsonschema.Compiler, map[string]catalogEntry) {
-	t.Helper()
-	dir := contractsDir()
-	files, err := filepath.Glob(filepath.Join(dir, "*.schema.json"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("contratos não encontrados em %s", dir)
-	}
-	c := jsonschema.NewCompiler()
-	for _, f := range files {
-		raw, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
-		if err != nil {
-			t.Fatalf("%s: %v", f, err)
-		}
-		if err := c.AddResource(doc.(map[string]any)["$id"].(string), doc); err != nil {
-			t.Fatal(err)
-		}
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, "catalog.v1.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cat struct{ Types []catalogEntry }
-	if err := json.Unmarshal(raw, &cat); err != nil {
-		t.Fatal(err)
-	}
-	byType := map[string]catalogEntry{}
-	for _, e := range cat.Types {
-		byType[e.Type] = e
-	}
-	return c, byType
-}
-
-// check returns the reason an event breaks its contract, or nil.
-func check(t *testing.T, c *jsonschema.Compiler, cat map[string]catalogEntry, topic string, env platform.Envelope) error {
-	t.Helper()
-	entry, ok := cat[env.Type]
-	if !ok || entry.Topic != topic {
-		t.Fatalf("tipo %s fora do catálogo de %s", env.Type, topic)
-	}
-	raw, _ := json.Marshal(env)
-	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	envSchema, err := c.Compile(schemaBase + "envelope.v1.schema.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := envSchema.Validate(inst); err != nil {
-		return err
-	}
-	dataSchema, err := c.Compile(schemaBase + entry.Schema)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data := inst.(map[string]any)["data"].(map[string]any)
-	if err := dataSchema.Validate(data); err != nil {
-		return err
-	}
-	if data[entry.SubjectField] != env.Subject {
-		t.Fatalf("%s: subject %q difere de data.%s", env.Type, env.Subject, entry.SubjectField)
-	}
-	return nil
-}
-
 func TestProducedEventsMatchContracts(t *testing.T) {
-	c, cat := loadContracts(t)
+	c := contracttest.Load(t)
 	arrived := time.Date(2026, 12, 31, 13, 0, 0, 0, time.UTC)
 	late := arrived.Add(5*time.Hour + time.Second)
 	id, sid := platform.NewUUID(), platform.NewUUID()
@@ -151,13 +67,13 @@ func TestProducedEventsMatchContracts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := check(t, c, cat, Topic, env); err != nil {
+		if err := c.Check(t, Topic, env); err != nil {
 			t.Errorf("evento %d (%s): %v", i, g.typ, err)
 		}
 		seen[g.typ] = true
 	}
-	for typ, e := range cat {
-		if e.Topic == Topic && !seen[typ] {
+	for _, typ := range c.Types(Topic) {
+		if !seen[typ] {
 			t.Errorf("tipo %s do catálogo nunca é produzido", typ)
 		}
 	}
@@ -180,14 +96,14 @@ func TestProducedEventsMatchContracts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if check(t, c, cat, Topic, env) == nil {
+		if c.Check(t, Topic, env) == nil {
 			t.Errorf("%s: o contrato aceitou", b.why)
 		}
 	}
 }
 
 func TestDeadLetterMatchesContract(t *testing.T) {
-	c, cat := loadContracts(t)
+	c := contracttest.Load(t)
 	// A key that PostgreSQL would refuse is left out: the consumer must get past the message.
 	for key, want := range map[string]string{"PED-000101": `"key":"PED-000101"`, "a\x00b": `"key":null`, "\xff": `"key":null`} {
 		r := &kgo.Record{Topic: OrdersTopic, Partition: 1, Offset: 7, Key: []byte(key), Value: []byte("\x00 not an event")}
@@ -195,7 +111,7 @@ func TestDeadLetterMatchesContract(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := check(t, c, cat, platform.DeadLetterTopic, env); err != nil {
+		if err := c.Check(t, platform.DeadLetterTopic, env); err != nil {
 			t.Error(err)
 		}
 		if raw, _ := json.Marshal(env); !bytes.Contains(raw, []byte(want)) {

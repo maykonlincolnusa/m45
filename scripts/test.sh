@@ -56,10 +56,10 @@ if [ "$static_only" -eq 0 ]; then
 
   step "tópicos no Redpanda"
   topics="$(compose exec -T redpanda rpk topic list --format json)"
-  expected="audit.actions.v1 dlq.v1 inventory.events.v1 orders.events.v1 telemetry.events.v1 yard.events.v1"
+  expected="alerts.events.v1 audit.actions.v1 dlq.v1 inventory.events.v1 orders.events.v1 telemetry.events.v1 yard.events.v1"
   got="$(printf '%s' "$topics" | grep -o '"name":"[^"]*"' | cut -d'"' -f4 | sort | tr '\n' ' ' | sed 's/ $//')"
   echo "   tópicos: $got"
-  [ "$got" = "$expected" ]; ok_or_fail $? "exatamente os 6 tópicos do catálogo"
+  [ "$got" = "$expected" ]; ok_or_fail $? "exatamente os 7 tópicos do catálogo"
   auto="$(compose exec -T redpanda rpk cluster config get auto_create_topics_enabled)"
   echo "   auto_create_topics_enabled: $auto"
   [ "$auto" = "false" ]; ok_or_fail $? "criação automática de tópicos desligada"
@@ -99,9 +99,9 @@ if [ "$static_only" -eq 0 ]; then
   # Instants come from the simulator, the clock that stamps sensor_time (the host clock differs
   # from the Docker VM by fractions of a second), with milliseconds.
   down_from="$(sim_clock)"
-  log "   telemetria e pátio parados com SIGTERM às ${down_from}; o simulador continua publicando por 12 s"
+  log "   telemetria e pátio parados com SIGTERM às ${down_from}; o simulador continua publicando por 22 s"
   "$ROOT/scripts/sim.sh" truck-arrival | sed 's/^/   /'
-  sleep 12
+  sleep 22  # enough for the alerts central to notice the silence (three questions, one every 5 s)
   down_to="$(sim_clock)"
   compose start telemetry yard >/dev/null 2>&1
   wait_for_stack 120 && sleep 8

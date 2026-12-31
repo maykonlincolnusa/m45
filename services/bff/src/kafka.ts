@@ -16,7 +16,7 @@ import type { KafkaSettings } from './config.ts';
 import type { Role } from './session.ts';
 
 export const AUDIT_TOPIC = 'audit.actions.v1';
-export const LIVE_TOPICS = ['telemetry.events.v1', 'inventory.events.v1', 'orders.events.v1', 'yard.events.v1', AUDIT_TOPIC];
+export const LIVE_TOPICS = ['telemetry.events.v1', 'inventory.events.v1', 'orders.events.v1', 'yard.events.v1', 'alerts.events.v1', AUDIT_TOPIC];
 
 export type ActionName =
   | 'quarantine.release'
@@ -33,9 +33,11 @@ export type ActionName =
   | 'dock.refuse'
   | 'dock.block'
   | 'dock.unblock'
+  | 'alert.acknowledge'
+  | 'alert.close'
   | 'simulator.command'
   | 'audit.verify';
-export type TargetKind = 'HOLD' | 'ORDER' | 'VISIT' | 'SUGGESTION' | 'DOCK' | 'SIMULATOR' | 'AUDIT_CHAIN';
+export type TargetKind = 'HOLD' | 'ORDER' | 'VISIT' | 'SUGGESTION' | 'DOCK' | 'OCCURRENCE' | 'SIMULATOR' | 'AUDIT_CHAIN';
 export type Outcome = 'ALLOWED' | 'DENIED' | 'FAILED';
 
 export interface UserAction {

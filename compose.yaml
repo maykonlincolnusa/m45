@@ -101,7 +101,9 @@ services:
       PG_TELEMETRY_OWNER_PASSWORD: ${PG_TELEMETRY_OWNER_PASSWORD:?}
       PG_TELEMETRY_APP_PASSWORD: ${PG_TELEMETRY_APP_PASSWORD:?}
       PG_YARD_OWNER_PASSWORD: ${PG_YARD_OWNER_PASSWORD:?}
+      PG_ALERTS_OWNER_PASSWORD: ${PG_ALERTS_OWNER_PASSWORD:?}
       PG_YARD_APP_PASSWORD: ${PG_YARD_APP_PASSWORD:?}
+      PG_ALERTS_APP_PASSWORD: ${PG_ALERTS_APP_PASSWORD:?}
       PG_AUDIT_OWNER_PASSWORD: ${PG_AUDIT_OWNER_PASSWORD:?}
       PG_AUDIT_APP_PASSWORD: ${PG_AUDIT_APP_PASSWORD:?}
       PG_KEYCLOAK_PASSWORD: ${PG_KEYCLOAK_PASSWORD:?}
@@ -267,11 +269,12 @@ services:
     mem_limit: 32m
     memswap_limit: 32m
     environment:
-      MIGRATE_TARGETS: telemetry inventory orders yard audit
+      MIGRATE_TARGETS: telemetry inventory orders yard alerts audit
       PG_TELEMETRY_OWNER_PASSWORD: ${PG_TELEMETRY_OWNER_PASSWORD:?}
       PG_INVENTORY_OWNER_PASSWORD: ${PG_INVENTORY_OWNER_PASSWORD:?}
       PG_ORDERS_OWNER_PASSWORD: ${PG_ORDERS_OWNER_PASSWORD:?}
       PG_YARD_OWNER_PASSWORD: ${PG_YARD_OWNER_PASSWORD:?}
+      PG_ALERTS_OWNER_PASSWORD: ${PG_ALERTS_OWNER_PASSWORD:?}
       PG_AUDIT_OWNER_PASSWORD: ${PG_AUDIT_OWNER_PASSWORD:?}
     volumes:
       - ./infra/migrate/migrate.sh:/torre/migrate.sh:ro
@@ -279,6 +282,7 @@ services:
       - ./services/dotnet/db/migrations/inventory:/migrations/inventory:ro
       - ./services/dotnet/db/migrations/orders:/migrations/orders:ro
       - ./services/go/db/migrations/yard:/migrations/yard:ro
+      - ./services/go/db/migrations/alerts:/migrations/alerts:ro
       - ./services/go/db/migrations/audit:/migrations/audit:ro
     networks: [backend]
     depends_on:
@@ -462,6 +466,47 @@ services:
       retries: 12
       start_period: 10s
 
+  # Central of occurrences: one queue of what needs a person in every domain, who took it, what is slower than
+  # usual and which services stopped answering (docs/decisoes/0024-central-de-alertas.md).
+  alerts:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: services/go/Dockerfile
+      args:
+        SERVICE: alerts
+    image: torre/alerts:local
+    read_only: true
+    mem_limit: 48m
+    memswap_limit: 48m
+    stop_grace_period: 15s
+    environment:
+      GOMEMLIMIT: 36MiB
+      DATABASE_URL: postgres://alerts_app:${PG_ALERTS_APP_PASSWORD:?}@postgres:5432/alerts?sslmode=disable
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_SASL_MECHANISM: ""
+      KAFKA_TLS: "false"
+      ALERTS_PROFILE: ${ALERTS_PROFILE:-padrao}
+      WATCH_SERVICES: "telemetry=http://telemetry:8080,inventory=http://inventory:8080,orders=http://orders:8080,\
+        yard=http://yard:8080,audit=http://audit:8080,bff=http://bff:4000"
+      OIDC_ISSUER: http://localhost:8180/realms/torre
+      OIDC_METADATA_URL: http://keycloak:8080/realms/torre/.well-known/openid-configuration
+      OIDC_AUDIENCE: torre-bff
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/service", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+
   # Audit trail: consumes every topic and chains the records by SHA-256; GET /verify finds the first
   # broken record. The database role can only insert and read.
   audit:
@@ -533,6 +578,7 @@ services:
       INVENTORY_URL: http://inventory:8080
       ORDERS_URL: http://orders:8080
       YARD_URL: http://yard:8080
+      ALERTS_URL: http://alerts:8080
       AUDIT_URL: http://audit:8080
       SIMULATOR_URL: http://simulator:8090
       SIMULATOR_CONTROL_SECRET: ${SIMULATOR_CONTROL_SECRET:?}
@@ -554,6 +600,8 @@ services:
       orders:
         condition: service_healthy
       yard:
+        condition: service_healthy
+      alerts:
         condition: service_healthy
       audit:
         condition: service_healthy
@@ -668,6 +716,8 @@ services:
       orders:
         condition: service_healthy
       yard:
+        condition: service_healthy
+      alerts:
         condition: service_healthy
       audit:
         condition: service_healthy

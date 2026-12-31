@@ -33,6 +33,7 @@ export interface Config {
     inventory: string;
     orders: string;
     yard: string;
+    alerts: string;
     audit: string;
     simulator: string;
   };
@@ -125,6 +126,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
       inventory: e.required('INVENTORY_URL'),
       orders: e.required('ORDERS_URL'),
       yard: e.required('YARD_URL'),
+      alerts: e.required('ALERTS_URL'),
       audit: e.required('AUDIT_URL'),
       simulator: e.required('SIMULATOR_URL'),
     },

@@ -33,6 +33,9 @@ __pycache__/
 coverage/
 *.log
 
+# Report of the operation in TensorBoard (scripts/report.sh)
+/reports/
+
 # Demonstration recordings (scripts/demo.sh --video)
 /demo/
 

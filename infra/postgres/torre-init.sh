@@ -52,6 +52,7 @@ create_service inventory "$PG_INVENTORY_OWNER_PASSWORD" "$PG_INVENTORY_APP_PASSW
 create_service orders    "$PG_ORDERS_OWNER_PASSWORD"    "$PG_ORDERS_APP_PASSWORD"    "SELECT, INSERT, UPDATE, DELETE"
 create_service telemetry "$PG_TELEMETRY_OWNER_PASSWORD" "$PG_TELEMETRY_APP_PASSWORD" "SELECT, INSERT, UPDATE, DELETE"
 create_service yard      "$PG_YARD_OWNER_PASSWORD"      "$PG_YARD_APP_PASSWORD"      "SELECT, INSERT, UPDATE, DELETE"
+create_service alerts    "$PG_ALERTS_OWNER_PASSWORD"    "$PG_ALERTS_APP_PASSWORD"    "SELECT, INSERT, UPDATE, DELETE"
 # Audit trail: the service role can only insert and read, enforced by the database.
 create_service audit     "$PG_AUDIT_OWNER_PASSWORD"     "$PG_AUDIT_APP_PASSWORD"     "SELECT, INSERT"
 

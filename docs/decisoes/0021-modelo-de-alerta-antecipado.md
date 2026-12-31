@@ -30,7 +30,7 @@ A regra não diferencia porta aberta de falha de refrigeração, nem um sensor d
    - O cenário da demonstração (falha de refrigeração com os valores exatos do simulador) vira um gráfico próprio.
 4. **TensorBoard para o relatório.**
    - Curvas de perda e exatidão por época, a matriz de confusão como imagem e o texto do relatório ficam nos registros do TensorBoard (`ml/tensorboard`).
-   - `scripts/tensorboard.sh` abre esses registros em `127.0.0.1:6006`.
+   - `scripts/tensorboard.sh` abre esses registros em `127.0.0.1:6006`, com a mesma imagem do relatório de falhas ([0024](0024-central-de-alertas.md)), que não carrega o TensorFlow.
    - O mesmo conteúdo sai em `ml/results/relatorio.md`, com as figuras em PNG. Todo número do relatório é medido pela execução que o gerou, com a máquina e o tempo informados.
 5. **Treino nesta máquina, em contêiner, sem rede.**
    - `scripts/train.sh` constrói `torre/ml:local`; os testes do gerador rodam no build.

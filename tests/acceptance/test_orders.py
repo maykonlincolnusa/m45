@@ -191,6 +191,18 @@ def test_04_the_same_quarantine_three_times_blocks_the_order_once():
         watch.close()
 
 
+def test_the_list_of_open_orders_says_where_each_one_leaves_from():
+    ready = new_ready_order("DEP-ALFA", "AM-TOSS-120")["order"]
+    def listed():
+        return {o["orderId"]: o for o in orders_get("/orders", status="OPEN")["orders"]}
+    now = listed()
+    assert {o["status"] for o in now.values()} <= {"CREATED", "RESERVED", "PICKING", "READY", "BLOCKED"}
+    allocated = {a["positionCode"] for a in order(ready["orderId"])["allocations"]}
+    assert allocated and set(now[ready["orderId"]]["positions"]) == allocated
+    assert act(ready["orderId"], "ship").status_code == 200
+    assert ready["orderId"] not in listed()
+
+
 def test_07_order_actions_need_operator_or_manager():
     assert create_order("DEP-ALFA", "AM-GAST-20", 1, user=None).status_code == 401
     assert create_order("DEP-ALFA", "AM-GAST-20", 1, user="qualidade.demo").status_code == 403

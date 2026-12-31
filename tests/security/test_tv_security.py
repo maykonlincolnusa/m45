@@ -2,7 +2,7 @@
 - the snapshot carries only zones, temperatures, statuses and counters: no person, lot, order, position,
   sensor, truck, amount or identifier, checked against the real values in the services;
 - it accepts no parameter, sets no cookie, is not cached and answers CORS only to the panel;
-- the BFF's service account (profile viewer) reads four lists and nothing else: no action, no audit trail,
+- the BFF's service account (profile viewer) reads five things and nothing else: no action, no audit trail,
   no inventory gRPC, no panel session."""
 
 from __future__ import annotations
@@ -21,14 +21,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "acceptance"))
 from helpers import INVENTORY, ORDERS, TELEMETRY, auth, env, wait_until  # noqa: E402
 from panel import BFF, WEB_ORIGIN  # noqa: E402
 from test_security import AUDIT, KEYCLOAK, YARD, assert_no_leak, grpc_call, grpc_status  # noqa: E402
+from alerts import ALERTS  # noqa: E402
 from yard import arrive, empty_yard  # noqa: E402
 
 pytestmark = pytest.mark.security
 
 SNAPSHOT = f"{BFF}/tv/snapshot"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
-TOP_KEYS = {"at", "zones", "yard", "totals", "listCap"}
+TOP_KEYS = {"at", "zones", "yard", "alerts", "totals", "listCap"}
 YARD_KEYS = {"inYard", "waiting", "atRisk", "exceeded", "freeDocks", "docks"}
+ALERT_KEYS = {"open", "critical", "unassigned"}
 ZONE_KEYS = {"code", "name", "status", "temperatureC", "minC", "maxC", "excursion", "sensors", "quarantinedLots"}
 TOTAL_KEYS = {"openExcursions", "quarantinedLots", "blockedOrders", "sensorsWithoutSignal"}
 
@@ -65,6 +67,7 @@ def test_the_snapshot_carries_only_zones_temperatures_statuses_and_counters(late
         assert set(z["sensors"]) == {"ok", "noSignal"}
         assert z["excursion"] is None or set(z["excursion"]) == {"since", "peakC"}
     assert set(snap["yard"]) == YARD_KEYS and all(isinstance(v, int) and v >= 0 for v in snap["yard"].values()), snap["yard"]
+    assert set(snap["alerts"]) == ALERT_KEYS and all(isinstance(v, int) and v >= 0 for v in snap["alerts"].values()), snap["alerts"]
     assert not UUID.search(r.text), "identificador no modo TV"
     assert "@" not in r.text and ".demo" not in r.text, "dado de pessoa no modo TV"
     # The real values that exist right now in the services must not appear in the snapshot.
@@ -81,6 +84,8 @@ def test_the_snapshot_carries_only_zones_temperatures_statuses_and_counters(late
     for v in yard["visits"]:
         secrets |= {str(v[k]) for k in ("vehicleCode", "visitCode", "carrierName", "ownerName", "excessCents", "fromArrivalCents")}
     secrets |= {d["code"] for d in yard["docks"]}
+    for o in httpx.get(f"{ALERTS}/board", headers=h, timeout=10).json()["occurrences"]:
+        secrets |= {o["code"], o["kind"], str(o["assigneeName"] or o["code"])}
     assert late_truck["vehicleCode"] in secrets
     assert len(secrets) > 20, f"poucos valores reais para conferir: {len(secrets)}"
     leaked = sorted(s for s in secrets if len(s) >= 4 and s in r.text)
@@ -124,9 +129,9 @@ def test_the_viewer_profile_belongs_only_to_the_bff_service_account():
         assert "viewer" not in claims(auth(user)["Authorization"].split()[1]).get("roles", []), user
 
 
-def test_the_viewer_token_reads_four_lists_and_nothing_else():
+def test_the_viewer_token_reads_five_things_and_nothing_else():
     h = {"Authorization": f"Bearer {viewer_token()}"}
-    for url in (f"{TELEMETRY}/zones", f"{INVENTORY}/holds?status=OPEN", f"{ORDERS}/orders?status=BLOCKED", f"{YARD}/yard"):
+    for url in (f"{TELEMETRY}/zones", f"{INVENTORY}/holds?status=OPEN", f"{ORDERS}/orders?status=BLOCKED", f"{YARD}/yard", f"{ALERTS}/board"):
         r = httpx.get(url, headers=h, timeout=10)
         assert r.status_code == 200, (url, r.status_code)
     some = str(uuid.uuid4())
@@ -136,6 +141,7 @@ def test_the_viewer_token_reads_four_lists_and_nothing_else():
         f"{INVENTORY}/availability?ownerId={some}&sku=X&quantity=1", f"{ORDERS}/orders/{some}",
         f"{AUDIT}/timeline/{some}", f"{AUDIT}/entries", f"{AUDIT}/entries/1", f"{AUDIT}/verify",
         f"{YARD}/visits", f"{YARD}/visits/{some}", f"{YARD}/report",
+        f"{ALERTS}/occurrences", f"{ALERTS}/occurrences/{some}", f"{ALERTS}/report",
     ]
     for url in denied_reads:
         r = httpx.get(url, headers=h, timeout=10)
@@ -148,6 +154,8 @@ def test_the_viewer_token_reads_four_lists_and_nothing_else():
         (f"{YARD}/visits/{some}/call", {"dockCode": "DOCA-01", "justification": ""}),
         (f"{YARD}/suggestions/{some}/decision", {"decision": "APPROVED", "justification": ""}),
         (f"{YARD}/docks/DOCA-01/status", {"status": "BLOCKED", "justification": "Tentativa pelo modo TV."}),
+        (f"{ALERTS}/occurrences/{some}/acknowledge", {}),
+        (f"{ALERTS}/occurrences/{some}/close", {"as": "DISMISSED", "justification": "Tentativa pelo modo TV."}),
     ]
     for url, body in actions:
         r = httpx.post(url, headers=h, json=body, timeout=10)

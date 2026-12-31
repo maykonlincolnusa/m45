@@ -47,6 +47,6 @@ O dado que falta na operação é simples: a que horas o caminhão chegou, quem 
 ## Consequências
 
 - O comprovante da permanência reúne as etapas, quem registrou cada uma, as duas contas por extenso e os registros da trilha com o SHA-256.
-- O compose passa a somar 2688 MiB de limites, dos 3072 MiB do teto ([0002](0002-orcamento-de-memoria.md)).
+- O compose passou a somar 2688 MiB de limites nesta etapa, dos 3072 MiB do teto ([0002](0002-orcamento-de-memoria.md)).
 - A previsão do tempo de doca é uma média por tipo de veículo, do cadastro. Se ela estiver errada, o alerta sai cedo ou tarde demais.
 - Um pátio criado do zero não conhece o estado de pedidos com evento mais antigo que a retenção do barramento, de 7 dias. O caminhão desse pedido aparece sem a situação do pedido.

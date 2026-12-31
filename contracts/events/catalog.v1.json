@@ -1,6 +1,6 @@
 {
   "description": "Catálogo de eventos da TORRE. subjectField: campo de data cujo valor é o subject (chave de partição).",
-  "topics": ["telemetry.events.v1", "inventory.events.v1", "orders.events.v1", "yard.events.v1", "audit.actions.v1", "dlq.v1"],
+  "topics": ["telemetry.events.v1", "inventory.events.v1", "orders.events.v1", "yard.events.v1", "alerts.events.v1", "audit.actions.v1", "dlq.v1"],
   "types": [
     { "type": "torre.telemetry.excursion.opened.v1", "topic": "telemetry.events.v1", "source": "/torre/telemetry", "schema": "telemetry.events.v1.schema.json#/$defs/ExcursionOpened", "subjectField": "zoneCode" },
     { "type": "torre.telemetry.excursion.closed.v1", "topic": "telemetry.events.v1", "source": "/torre/telemetry", "schema": "telemetry.events.v1.schema.json#/$defs/ExcursionClosed", "subjectField": "zoneCode" },
@@ -18,6 +18,7 @@
     { "type": "torre.yard.dock.suggested.v1", "topic": "yard.events.v1", "source": "/torre/yard", "schema": "yard.events.v1.schema.json#/$defs/DockSuggested", "subjectField": "visitId" },
     { "type": "torre.yard.suggestion.decided.v1", "topic": "yard.events.v1", "source": "/torre/yard", "schema": "yard.events.v1.schema.json#/$defs/SuggestionDecided", "subjectField": "visitId" },
     { "type": "torre.yard.dock.status.changed.v1", "topic": "yard.events.v1", "source": "/torre/yard", "schema": "yard.events.v1.schema.json#/$defs/DockStatusChanged", "subjectField": "dockCode" },
+    { "type": "torre.alerts.occurrence.changed.v1", "topic": "alerts.events.v1", "source": "/torre/alerts", "schema": "alerts.events.v1.schema.json#/$defs/OccurrenceChanged", "subjectField": "occurrenceId" },
     { "type": "torre.audit.user.action.v1", "topic": "audit.actions.v1", "source": "/torre/bff", "schema": "audit.actions.v1.schema.json#/$defs/UserAction", "subjectField": "target.id" },
     { "type": "torre.dlq.message.v1", "topic": "dlq.v1", "source": null, "schema": "dlq.v1.schema.json#/$defs/DeadLetter", "subjectField": "originalTopic" }
   ]

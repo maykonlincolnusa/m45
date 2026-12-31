@@ -27,7 +27,7 @@ import (
 	"torre.example/services/internal/platform"
 )
 
-const allTopics = "telemetry.events.v1,inventory.events.v1,orders.events.v1,yard.events.v1,audit.actions.v1,dlq.v1"
+const allTopics = "telemetry.events.v1,inventory.events.v1,orders.events.v1,yard.events.v1,alerts.events.v1,audit.actions.v1,dlq.v1"
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
@@ -58,6 +58,7 @@ func run(log *slog.Logger) error {
 		Audience:    e.Optional("OIDC_AUDIENCE", "torre-bff"),
 	}
 	anchorEvery := e.Duration("ANCHOR_INTERVAL", time.Minute)
+	verifyEvery := e.Duration("VERIFY_INTERVAL", time.Minute)
 	if err := e.Err(); err != nil {
 		return err
 	}
@@ -101,6 +102,8 @@ func run(log *slog.Logger) error {
 	}
 	consumer := &audit.Consumer{Client: client, Store: store, Log: log}
 
+	integrity := &audit.Integrity{Verify: store.Verify, Log: log}
+
 	mux := http.NewServeMux()
 	platform.RegisterHealth(mux, []platform.Check{
 		{Name: "database", Fn: func(ctx context.Context) error { return pool.Ping(ctx) }},
@@ -111,6 +114,7 @@ func run(log *slog.Logger) error {
 			}
 			return nil
 		}},
+		{Name: "chain", Fn: integrity.Check, Warning: true},
 	})
 	(&audit.API{Store: store, Log: log}).Register(mux)
 	verifier := platform.NewVerifier(oidc, log)
@@ -121,9 +125,10 @@ func run(log *slog.Logger) error {
 	}
 
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(4)
 	go func() { defer wg.Done(); consumer.Run(ctx) }()
 	go func() { defer wg.Done(); anchor(ctx, store, anchorEvery, log) }()
+	go func() { defer wg.Done(); integrity.Run(ctx, verifyEvery) }()
 	go func() {
 		defer wg.Done()
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

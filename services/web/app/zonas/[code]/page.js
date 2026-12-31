@@ -67,7 +67,7 @@ export default function ZonePage({ params }) {
   return (
     <>
       <p className="small">
-        <Link href="/torre">Torre</Link> / zona {code}
+        <Link href="/temperatura">Temperatura</Link> / zona {code}
       </p>
       <h1>Zona {code}</h1>
       <Panel

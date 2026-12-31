@@ -126,6 +126,17 @@ YARD = {
     "policy": {"warnBeforeMinutes": 60, "costHorizonMinutes": 60, "refusalCooldownMinutes": 30, "callOverdueMinutes": 20},
 }
 
+# How long somebody has to take an occurrence, in real time: people do not run on the fast clock. The
+# demonstration profile is shorter, to fit in a scene. A notice has no deadline.
+ALERTS = {
+    "horizonMinutes": 120,
+    "profiles": {
+        "padrao": {"acknowledgeSeconds": {"CRITICAL": 600, "ATTENTION": 1800}},
+        "demo": {"acknowledgeSeconds": {"CRITICAL": 60, "ATTENTION": 180}},
+    },
+    "slow": {"minSamples": 8, "deviations": 3},
+}
+
 PRODUCTS = [
     # sku, invented name, presentation, unit, storage condition, lot prefix, lots
     ("RF-CRIO-10", "Crionavax", "frasco 10 doses", "FR", "REFRIGERATED_2_8", "CRV", 4),
@@ -225,6 +236,7 @@ def build() -> dict:
         "sensors": SENSORS,
         "docks": DOCKS,
         "yard": {**YARD, "vehicles": build_vehicles(orders)},
+        "alerts": ALERTS,
         "positions": positions,
         "products": products,
         "lots": lots,

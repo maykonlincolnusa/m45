@@ -25,14 +25,15 @@ public static partial class Api
 
     private sealed record ListRow(Guid Id, string Number, string OwnerId, string Status, string? StatusBeforeBlock,
         string? BlockCode, string? DockCode, string Destination, int Version, DateTime CreatedAt, DateTime UpdatedAt,
-        DateTime? ShippedAt, int Units);
+        DateTime? ShippedAt, int Units, string? Positions);
 
     private const string ListSelect = """
         SELECT o.id AS Id, o.number AS Number, o.owner_id AS OwnerId, o.status AS Status,
                o.status_before_block AS StatusBeforeBlock, o.block_code AS BlockCode, o.dock_code AS DockCode,
                o.destination::text AS Destination, o.version AS Version, o.created_at AS CreatedAt,
                o.updated_at AS UpdatedAt, o.shipped_at AS ShippedAt,
-               (SELECT coalesce(sum(quantity), 0)::int FROM order_lines l WHERE l.order_id = o.id) AS Units
+               (SELECT coalesce(sum(quantity), 0)::int FROM order_lines l WHERE l.order_id = o.id) AS Units,
+               (SELECT string_agg(DISTINCT position_code, ',' ORDER BY position_code) FROM order_allocations a WHERE a.order_id = o.id) AS Positions
           FROM orders o
         """;
 
@@ -44,6 +45,7 @@ public static partial class Api
         orderId = o.Id, orderNumber = o.Number, ownerId = o.OwnerId, status = o.Status,
         statusBeforeBlock = o.StatusBeforeBlock, blockCode = o.BlockCode, dockCode = o.DockCode,
         destination = JsonDocument.Parse(o.Destination).RootElement, version = o.Version, units = o.Units,
+        positions = o.Positions?.Split(',') ?? [],
         createdAt = Ts(o.CreatedAt), updatedAt = Ts(o.UpdatedAt), shippedAt = Ts(o.ShippedAt),
         actions = OrderFlow.Actions.Where(a => OrderFlow.Target(a, o.Status) is not null),
     };
@@ -127,15 +129,16 @@ public static partial class Api
             };
         }
 
+        // status=OPEN is every order that is still in the warehouse, whatever its step.
         app.MapGet("/orders", async (string? status, string? lotId, CancellationToken ct) =>
         {
             if (status is not null && status is not (OrderStatus.Created or OrderStatus.Reserved or OrderStatus.Picking or OrderStatus.Ready
-                    or OrderStatus.Shipped or OrderStatus.Blocked or OrderStatus.Cancelled))
+                    or OrderStatus.Shipped or OrderStatus.Blocked or OrderStatus.Cancelled or "OPEN"))
                 return Results.BadRequest(new { error = "status inválido" });
             if (lotId is not null && !Guid.TryParse(lotId, out _)) return Results.BadRequest(new { error = "lotId inválido" });
             await using var conn = await db.OpenConnectionAsync(ct);
             var rows = await conn.QueryAsync<ListRow>(new CommandDefinition(ListSelect + """
-                 WHERE (@Status::text IS NULL OR o.status = @Status)
+                 WHERE (@Status::text IS NULL OR o.status = @Status OR (@Status = 'OPEN' AND o.status NOT IN ('SHIPPED', 'CANCELLED')))
                    AND (@Lot::uuid IS NULL OR EXISTS (SELECT 1 FROM order_allocations a WHERE a.order_id = o.id AND a.lot_id = @Lot::uuid))
                  ORDER BY o.updated_at DESC, o.number LIMIT 500
                 """, new { Status = status, Lot = lotId }, cancellationToken: ct));

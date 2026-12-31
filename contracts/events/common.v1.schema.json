@@ -38,6 +38,7 @@
     },
     "vehicleType": { "type": "string", "pattern": "^[A-Z]{2,12}$" },
     "visitCode": { "type": "string", "pattern": "^VIS-[0-9]{6,12}$" },
+    "occurrenceCode": { "type": "string", "pattern": "^OC-[0-9]{6,12}$" },
     "carrierCode": { "description": "Transportadora.", "type": "string", "pattern": "^TRN-[0-9]{2,4}$" },
     "celsius": { "type": "number", "minimum": -60, "maximum": 90 },
     "nullableCelsius": { "oneOf": [{ "$ref": "#/$defs/celsius" }, { "type": "null" }] },

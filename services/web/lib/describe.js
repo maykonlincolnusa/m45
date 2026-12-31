@@ -4,6 +4,7 @@
 import {
   ACTION_LABEL, DECISION, EVENT_LABEL, HOLD_STATUS, ORDER_STATUS, OUTCOME, SENSOR_STATUS, VISIT_STATUS, fmtMinutes, fmtMoney, fmtTemp,
 } from './labels';
+import { CHANGE, SEVERITY } from './occurrences';
 
 const lower = (map, key) => (map[key]?.label ?? key ?? '—').toLowerCase();
 
@@ -50,6 +51,8 @@ export function brief(e) {
       return `Sugestão de ${d.vehicleCode} na ${d.dockCode}: ${DECISION[d.decision] ?? d.decision}`;
     case 'torre.yard.dock.status.changed.v1':
       return `${d.dockCode} ${d.to === 'BLOCKED' ? 'bloqueada' : 'liberada'}`;
+    case 'torre.alerts.occurrence.changed.v1':
+      return `Ocorrência ${d.occurrenceCode} (${d.label}) ${CHANGE[d.change] ?? d.change}`;
     case 'torre.audit.user.action.v1':
       return `${d.actor?.name ?? 'Usuário'}: ${ACTION_LABEL[d.action] ?? d.action} (${lower(OUTCOME, d.outcome)})`;
     default:
@@ -89,6 +92,8 @@ export function describe(e) {
       return `TORRE sugeriu ${d.vehicleCode} na ${d.dockCode}${d.avoidsCents ? `: esperar mais uma hora custaria ${fmtMoney(d.avoidsCents)}` : ''}.`;
     case 'torre.yard.suggestion.decided.v1':
       return `Sugestão de ${d.vehicleCode} na ${d.dockCode} ${DECISION[d.decision] ?? d.decision}${d.justification ? `: “${d.justification}”` : ''}.`;
+    case 'torre.alerts.occurrence.changed.v1':
+      return `Ocorrência ${d.occurrenceCode}, ${lower(SEVERITY, d.severity)}, sobre ${d.label}: ${CHANGE[d.change] ?? d.change}${d.changedBy?.kind === 'user' ? ` por ${d.changedBy.name}` : ''}${d.justification ? `, “${d.justification}”` : ''}.`;
     case 'torre.audit.user.action.v1':
       return `${e.actor?.name ?? 'usuário'} tentou ${ACTION_LABEL[e.action] ?? e.action}${d.reason ? `: ${d.reason}` : ''}.`;
     default:

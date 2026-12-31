@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://torre.example/contracts/events/alerts.events.v1.schema.json",
+  "title": "Eventos do tópico alerts.events.v1 (produtor: alerts). Subject = ocorrência.",
+  "$defs": {
+    "OccurrenceChanged": {
+      "description": "Uma situação que precisa de atenção começou, piorou, foi assumida, subiu para a gestão ou terminou. Assumir não libera, não aprova e não move nada: só diz quem está cuidando.",
+      "type": "object",
+      "required": ["occurrenceId", "occurrenceCode", "kind", "domain", "label", "change", "severity", "status", "closedAs", "profile", "openedAt", "dueAt", "centsPerHour", "clockSpeed", "at", "changedBy", "justification"],
+      "properties": {
+        "occurrenceId": { "$ref": "common.v1.schema.json#/$defs/uuid" },
+        "occurrenceCode": { "$ref": "common.v1.schema.json#/$defs/occurrenceCode" },
+        "kind": { "type": "string", "pattern": "^[A-Z][A-Z_]{2,31}$" },
+        "domain": { "type": "string", "pattern": "^[a-z]{3,16}$" },
+        "label": { "description": "Como as pessoas chamam o alvo: veículo, pedido, lote, zona, serviço. Nunca uma pessoa.", "type": "string", "minLength": 1, "maxLength": 64 },
+        "change": { "enum": ["OPENED", "RAISED", "ACKNOWLEDGED", "ESCALATED", "CLOSED"] },
+        "severity": { "enum": ["CRITICAL", "ATTENTION", "NOTICE"] },
+        "status": { "enum": ["OPEN", "ACKNOWLEDGED", "CLOSED"] },
+        "closedAs": { "enum": ["RESOLVED", "DISMISSED", null] },
+        "profile": { "description": "Perfil que deve cuidar.", "enum": ["operator", "quality", "manager"] },
+        "openedAt": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "dueAt": { "description": "Quando a perda começa. Nulo: não há prazo, ou ela já começou.", "$ref": "common.v1.schema.json#/$defs/nullableTimestamp" },
+        "centsPerHour": { "description": "Quanto custa cada hora, em centavos. Zero: desconhecido, nunca estimado.", "type": "integer", "minimum": 0 },
+        "clockSpeed": { "type": "integer", "minimum": 1, "maximum": 600 },
+        "at": { "$ref": "common.v1.schema.json#/$defs/timestamp" },
+        "changedBy": { "$ref": "common.v1.schema.json#/$defs/actor" },
+        "justification": { "oneOf": [{ "type": "string", "minLength": 1, "maxLength": 500 }, { "type": "null" }] }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "change": { "const": "CLOSED" } } },
+          "then": { "properties": { "status": { "const": "CLOSED" }, "closedAs": { "type": "string" } } },
+          "else": { "properties": { "status": { "enum": ["OPEN", "ACKNOWLEDGED"] }, "closedAs": { "type": "null" } } }
+        },
+        {
+          "$comment": "Só uma pessoa assume ou descarta uma ocorrência, e descartar pede o motivo.",
+          "if": { "anyOf": [{ "properties": { "change": { "const": "ACKNOWLEDGED" } } }, { "properties": { "closedAs": { "const": "DISMISSED" } } }] },
+          "then": { "properties": { "changedBy": { "properties": { "kind": { "const": "user" } } } } }
+        },
+        {
+          "if": { "properties": { "closedAs": { "const": "DISMISSED" } } },
+          "then": { "properties": { "justification": { "type": "string" } } }
+        },
+        {
+          "$comment": "A central nunca abre nem encaminha em nome de uma pessoa.",
+          "if": { "properties": { "change": { "enum": ["OPENED", "RAISED", "ESCALATED"] } } },
+          "then": { "properties": { "changedBy": { "properties": { "kind": { "const": "system" } } } } }
+        }
+      ]
+    }
+  }
+}

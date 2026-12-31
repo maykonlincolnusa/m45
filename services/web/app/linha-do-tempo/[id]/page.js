@@ -15,7 +15,7 @@ export default function TimelinePage({ params }) {
   return (
     <>
       <p className="small">
-        {stay ? <Link href={`/patio/${id}`}>Comprovante da permanência</Link> : <Link href="/torre">Torre</Link>} / linha do tempo
+        {stay ? <Link href={`/patio/${id}`}>Comprovante da permanência</Link> : <Link href="/excursoes">Excursões</Link>} / linha do tempo
       </p>
       <h1>{stay ? 'Linha do tempo da permanência' : 'Linha do tempo da excursão'}</h1>
       <p className="muted small mono">{id}</p>

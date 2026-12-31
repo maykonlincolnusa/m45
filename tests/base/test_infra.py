@@ -15,7 +15,7 @@ from conftest import env
 
 pytestmark = pytest.mark.infra
 
-SERVICES = ["inventory", "orders", "telemetry", "yard", "audit"]
+SERVICES = ["inventory", "orders", "telemetry", "yard", "alerts", "audit"]
 
 
 # ---------------------------------------------------------------- PostgreSQL
@@ -90,6 +90,14 @@ def test_the_yard_service_cannot_rewrite_the_history():
                 app.execute(f"delete from {table}")
         for sql in ("update visit_steps set to_status = 'DEPARTED'", "update waiting_rules set cents_per_tonne_hour = 1",
                     "update wait_alerts set level = 'WARNING'", "truncate visit_steps"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                app.execute(sql)
+
+
+def test_the_central_cannot_erase_an_occurrence_or_rewrite_its_steps():
+    with connect("alerts_app", app_password("alerts"), "alerts") as app:
+        for sql in ("delete from occurrences", "delete from occurrence_steps", "delete from installation",
+                    "update occurrence_steps set by_name = 'outra pessoa'", "truncate occurrences"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 app.execute(sql)
 

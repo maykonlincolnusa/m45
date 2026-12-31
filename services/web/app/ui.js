@@ -86,6 +86,7 @@ const PATHS = {
       <path d="M8 6.5v4.5" />
     </>
   ),
+  chart: <path d="M2 14h12M4 12V8M8 12V3M12 12V6" />,
   bell: (
     <>
       <path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z" />

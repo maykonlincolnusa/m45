@@ -71,7 +71,7 @@ def test_all_schemas_are_valid_draft_2020_12():
 
 def test_one_topic_per_domain_and_room_left_in_event_hubs(catalog):
     assert catalog["topics"] == [
-        "telemetry.events.v1", "inventory.events.v1", "orders.events.v1", "yard.events.v1", "audit.actions.v1", "dlq.v1",
+        "telemetry.events.v1", "inventory.events.v1", "orders.events.v1", "yard.events.v1", "alerts.events.v1", "audit.actions.v1", "dlq.v1",
     ]
     assert len(catalog["topics"]) <= 10, "limite de tópicos por namespace do Event Hubs Standard (decisão 0023)"
     assert {t["topic"] for t in catalog["types"]} <= set(catalog["topics"])

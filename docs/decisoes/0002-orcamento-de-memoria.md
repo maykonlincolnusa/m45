@@ -22,18 +22,19 @@ O teto de 3072 MiB vale para a **soma de todos os contêineres declarados, com t
 | telemetry | padrão | 64 | `GOMEMLIMIT=48MiB` |
 | audit | padrão | 48 | `GOMEMLIMIT=36MiB` |
 | yard | padrão | 48 | `GOMEMLIMIT=36MiB` (Etapa 9, ver abaixo) |
+| alerts | padrão | 48 | `GOMEMLIMIT=36MiB` (Etapa 9, ver abaixo) |
 | bff | padrão | 160 | `--max-old-space-size=80` (revisto na Etapa 5, ver abaixo) |
 | web | padrão | 160 | Build standalone do Next, `--max-old-space-size=96` |
 | simulator | padrão | 64 | |
 | db-init (cria bancos e papéis que faltam, roda e sai) | padrão | 32 | Etapa 9 |
 | migrate (dbmate, roda e sai) | padrão | 32 | |
 | kafka-init (cria tópicos, roda e sai) | padrão | 64 | |
-| **Subtotal padrão** | | **2496** | |
+| **Subtotal padrão** | | **2544** | |
 | prometheus | `obs` | 160 | Retenção curta |
 | grafana | `obs` | 128 | |
 | tests (pytest) | `test` | 192 | Revisto na Etapa 5, ver abaixo |
 | carga MQTT | `load` | 128 | Etapa 7 |
-| **Total com todos os profiles** | | **3104** | Passa do teto em 32 MiB: `obs` (288) e `load` (128) ainda não existem no compose e entram com limite revisto. Hoje a soma declarada é de 2688 MiB |
+| **Total com todos os profiles** | | **3152** | Passa do teto em 80 MiB: `obs` (288) e `load` (128) ainda não existem no compose e entram com limite revisto. Hoje a soma declarada é de 2736 MiB |
 
 - A partir da Etapa 1, um script soma os limites (`docker compose --profile '*' config`) e falha se passar de 3072 MiB. Ele roda no `test.sh` e no CI.
 - As imagens são construídas uma de cada vez (`COMPOSE_PARALLEL_LIMIT=1`) e **antes** de subir a pilha, porque o build do Next.js e do .NET usa memória da VM fora dos limites do compose.
@@ -63,9 +64,13 @@ Com o produtor Kafka, o consumidor dos eventos ao vivo e o cliente OIDC, o `bff`
 
 O `yard` entra com 48 MiB, o mesmo limite da auditoria, e o `db-init`, que roda e sai, com 32 MiB. A soma declarada no compose vai de 2608 para 2688 MiB. O limite do navegador da cena baixou de 736 para 688 MiB para caber junto: o pico medido dele é de 389 MiB.
 
+### Revisão na Etapa 9: central de alertas
+
+O `alerts` entra com 48 MiB, e a soma declarada vai de 2688 para 2736 MiB. O limite do navegador da cena baixa de 688 para 640 MiB, ainda bem acima do pico medido de 389 MiB.
+
 ### Navegador da cena completa (`scripts/demo.sh`)
 
-O aceite 1 roda num Chromium de verdade, num contêiner iniciado pelo `scripts/demo.sh` (fora do compose), com limite de 688 MiB. Ele roda só com a pilha padrão no ar, sem os profiles `test`, `obs` e `load`. Os contêineres da pilha padrão que ficam no ar somam 2368 MiB de limite, e com o navegador a soma vai a 3056 MiB, abaixo do teto. O pico medido foi de 389 MiB, com `docker stats` a cada 3 s durante a cena inteira (27 amostras, 2026-12-23).
+O aceite 1 roda num Chromium de verdade, num contêiner iniciado pelo `scripts/demo.sh` (fora do compose), com limite de 640 MiB. Ele roda só com a pilha padrão no ar, sem os profiles `test`, `obs` e `load`. Os contêineres da pilha padrão que ficam no ar somam 2416 MiB de limite, e com o navegador a soma vai a 3056 MiB, abaixo do teto. O pico medido foi de 389 MiB, com `docker stats` a cada 3 s durante a cena inteira (27 amostras, 2026-12-23).
 
 ### Kubernetes do Docker Desktop
 
@@ -82,6 +87,7 @@ Ligado, o Kubernetes do Docker Desktop roda na mesma VM, fora dos limites do com
 | 2026-12-23 | 5 (auditoria) | 1109 MiB | 2288 MiB | keycloak 513, orders 146, redpanda 128, postgres 123, inventory 116, simulator 43, audit 23, telemetry 12, mosquitto 4 |
 | 2026-12-23 | 5 (BFF) e 6 (painel) | 1346 MiB | 2608 MiB | keycloak 543, redpanda 165, orders 160, inventory 133, postgres 123, bff 88, web 63, simulator 36, audit 21, telemetry 11, mosquitto 4 |
 | 2026-12-31 | 9 (pátio) | 1385 MiB | 2688 MiB | keycloak 539, redpanda 186, postgres 146, orders 128, inventory 112, bff 97, web 81, simulator 46, audit 18, yard 14, telemetry 14, mosquitto 5 |
+| 2026-12-31 | 9 (central de alertas) | 1451 MiB | 2736 MiB | keycloak 554, redpanda 203, postgres 173, orders 153, inventory 114, bff 78, web 71, simulator 40, audit 21, alerts 16, yard 13, telemetry 11, mosquitto 4 |
 
 ## Consequências
 

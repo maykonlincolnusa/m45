@@ -15,6 +15,7 @@ services/web/node_modules/
 !ml/excursion_data.py
 !ml/train.py
 !ml/test_data.py
+!tools/report/
 services/web/.next/
 services/dotnet/**/bin/
 services/dotnet/**/obj/

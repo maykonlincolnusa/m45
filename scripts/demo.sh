@@ -39,9 +39,9 @@ set +a
 # Times in the steps and on screen follow this machine's timezone.
 tz="$(readlink /etc/localtime 2>/dev/null | sed 's|.*/zoneinfo/||')"
 [ -n "$tz" ] || tz=UTC
-# 688 MiB: with the default stack running (2368 MiB of limits), the sum stays under the 3072 MiB ceiling
+# 640 MiB: with the default stack running (2416 MiB of limits), the sum stays under the 3072 MiB ceiling
 # (docs/decisoes/0002-orcamento-de-memoria.md). Read-only root; the browser writes only to tmpfs.
-args=(--rm --name "${COMPOSE_PROJECT_NAME}-e2e" --network "${COMPOSE_PROJECT_NAME}_edge" --memory 688m --shm-size 128m
+args=(--rm --name "${COMPOSE_PROJECT_NAME}-e2e" --network "${COMPOSE_PROJECT_NAME}_edge" --memory 640m --shm-size 128m
       --read-only --tmpfs /tmp:size=160m --tmpfs /home/pwuser:size=32m --cap-drop ALL --security-opt no-new-privileges
       -e "TZ=$tz" -e DEMO_MANAGER_PASSWORD -e DEMO_QUALITY_PASSWORD -e DEMO_OPERATOR_PASSWORD)
 if [ "$shots" -eq 1 ]; then

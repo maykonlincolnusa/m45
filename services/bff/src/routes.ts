@@ -8,6 +8,7 @@ import { sessionOf, type Deps } from './context.ts';
 import type { ActionName } from './kafka.ts';
 import type { Role, Session } from './session.ts';
 import { body, justification, param, query, rules, type Rule } from './validate.ts';
+import { registerAlertActions } from './alerts.ts';
 import { registerYardActions } from './yard.ts';
 
 export const ORDER_ACTIONS = ['pick', 'ready', 'ship', 'reallocate', 'cancel'] as const;
@@ -59,6 +60,13 @@ const READS: ReadRoute[] = [
   },
   { path: '/api/yard/visits/:id', roles: EVERYONE, service: 'yard', params: { id: rules.uuid }, upstreamPath: (p) => `/visits/${p['id']}` },
   { path: '/api/yard/report', roles: EVERYONE, service: 'yard', upstreamPath: () => '/report', query: { hours: rules.int(1, 2160) } },
+  { path: '/api/alerts/board', roles: EVERYONE, service: 'alerts', upstreamPath: () => '/board' },
+  {
+    path: '/api/alerts/occurrences', roles: EVERYONE, service: 'alerts', upstreamPath: () => '/occurrences',
+    query: { status: rules.oneOf('OPEN', 'ACKNOWLEDGED', 'CLOSED'), limit: rules.int(1, 200), before: rules.int(1, 999_999_999) },
+  },
+  { path: '/api/alerts/occurrences/:id', roles: EVERYONE, service: 'alerts', params: { id: rules.uuid }, upstreamPath: (p) => `/occurrences/${p['id']}` },
+  { path: '/api/alerts/report', roles: EVERYONE, service: 'alerts', upstreamPath: () => '/report', query: { hours: rules.int(1, 2160) } },
   {
     path: '/api/timeline/:correlationId', roles: EVERYONE, service: 'audit', params: { correlationId: rules.uuid },
     upstreamPath: (p) => `/timeline/${p['correlationId']}`,
@@ -175,6 +183,7 @@ export function registerApi(app: FastifyInstance, deps: Deps): void {
   });
 
   registerYardActions(app, deps, act);
+  registerAlertActions(app, deps, act);
 
   app.post('/api/audit/verify', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const s = sessionOf(req);

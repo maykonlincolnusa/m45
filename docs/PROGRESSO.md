@@ -11,9 +11,57 @@
 | 6. Painel e cena completa | Concluída | 2026-12-23 |
 | 7. Endurecimento e README | Em andamento (teste de carga feito) | 2026-12-23 |
 | 8. Nuvem portável (Kubernetes + Terraform: Azure, AWS, Google Cloud, Oracle Cloud) | Planejada ([0014](decisoes/0014-nuvem-portavel-kubernetes-e-terraform.md)); nenhum recurso em nuvem criado | |
-| 9. Logística: pátio, docas e tempo de espera dos caminhões | Em andamento (partes 1 e 2 concluídas) | 2026-12-31 |
+| 9. Logística: pátio, docas e tempo de espera dos caminhões | Em andamento (partes 1, 2 e 3 concluídas) | 2026-12-31 |
 
 Camada de segurança contra vazamento de dados ([0015](decisoes/0015-testes-de-seguranca.md)): ativa desde 2026-12-23, entre as Etapas 4 e 5, e cresce a cada etapa.
+
+## Etapa 9, parte 3: central de alertas e uma tela por domínio (2026-12-31)
+
+### Feito
+
+- Serviço novo `alerts` (Go), com banco e tópico próprios (`alerts.events.v1`, o sétimo): uma fila com os problemas de todos os domínios, na ordem da perda, com quem está cuidando e envio à gestão quando ninguém assume ([0024](decisoes/0024-central-de-alertas.md)).
+- Vigia dos serviços e conferência automática da trilha de auditoria, a cada minuto.
+- Etapa mais lenta que o normal, aprendida do histórico da própria instalação.
+- Menu com uma tela para cada domínio do incidente. São novas: Temperatura, Excursões, Qualidade e Relatório. A Torre passa a mostrar o que resolver primeiro.
+- Temperatura por frente da operação (armazenagem, separação e expedição, docas, caminhões no pátio) e, em cada câmara, produtos, donos da mercadoria e pedidos em risco.
+- Relatório de falhas por domínio no painel e, com `scripts/report.sh`, no TensorBoard.
+
+### Problemas encontrados e corrigidos
+
+- A central anunciava problemas antigos ao ler os eventos guardados. Agora ela conhece o passado, mas só anuncia o que acompanha ao vivo.
+- Um aviso ficava preso na tela se o evento de fim se perdesse. O retrato periódico da zona o encerra.
+- Cada carga que saiu durante uma excursão virava um aviso. Cerca de cem deles tiraram a câmara quente do topo da fila, e a cena completa reprovou. Agora é um aviso por zona, com a contagem.
+- O menu lateral estava desalinhado. Ícones, textos, contadores e logo passaram a dividir as mesmas colunas, e um teste no navegador confere.
+
+### Testes
+
+Sobre os dados de uma instalação em uso, em grupos executados ao mesmo tempo, e não numa rodada única de `scripts/test.sh`:
+
+```text
+pytest static                                       48 passed
+pytest infra                                        23 passed
+pytest web                                          12 passed
+aceite: telemetria, estoque, pedidos, pátio + TV    41 passed in 590.96s
+aceite: auditoria, BFF + segurança do BFF           29 passed in 15.04s
+aceite: central de alertas                           6 passed (4 em 99.21s, 2 em 132.36s)
+aceite: lista de pedidos em aberto                   1 passed
+segurança: portas, tokens, entradas hostis          51 passed in 233.86s
+serviços parados com SIGTERM                         3 passed, e 2 passed com o estoque parado
+navegador: cena completa e modo TV                   2 passed in 123.20s
+navegador: comportamento do painel                   6 passed in 64.72s
+logs: 10428 linhas varridas, nenhum segredo
+```
+
+Duas execuções falharam antes, por causa dos testes: um esperava o valor errado de um campo, e dois grupos esvaziaram o mesmo pátio ao mesmo tempo. As duas passaram depois da correção.
+
+### Memória
+
+No fim, 1451 MiB em uso (`docker stats`), com a central em 16 de 48 MiB. A soma dos limites do compose é de 2736 MiB ([0002](decisoes/0002-orcamento-de-memoria.md)).
+
+### Pendências
+
+- Uma rodada única de `scripts/test.sh`, a partir de dados limpos, com a central incluída. O CI faz isso a cada push.
+- Depois da última correção (cargas agrupadas por zona), foram repetidos os testes unitários, a cena completa e um dos seis testes de aceite da central.
 
 ## Etapa 9, parte 2: pátio e docas (2026-12-31)
 

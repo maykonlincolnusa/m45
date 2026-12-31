@@ -22,7 +22,7 @@ Pátio e docas, estoque, pedidos, sensores e auditoria num único fluxo de event
 
 </div>
 
-![A Torre durante uma excursão na câmara fria CF-01: fluxo do incidente, lotes em quarentena e pedidos retidos, ao vivo](docs/imagens/torre-excursao-aberta.png)
+![A Torre durante uma excursão na câmara fria CF-01: o fluxo do incidente e, no topo da fila, o que resolver primeiro](docs/imagens/torre-o-que-resolver.png)
 
 > **Demonstração técnica com dados simulados.** O galpão, os sensores, os produtos e os pedidos são fictícios, e o painel avisa isso. Nenhum nome corresponde a empresa, marca ou pessoa real. O projeto não está em uso por nenhuma empresa e não tem certificação regulatória. As faixas e os tempos das zonas são parâmetros de demonstração, não limites regulatórios.
 
@@ -42,17 +42,21 @@ As duas se encontram: se o pedido do caminhão está bloqueado, a TORRE não dá
 | **Sem passo manual** | Sensor → excursão → quarentena → pedido retido, em segundos, por eventos com contrato |
 | **Ninguém expede lote bloqueado** | Quarentena e expedição disputando o mesmo saldo 100 vezes: nenhuma unidade bloqueada sai, e o saldo nunca fica negativo |
 | **Decisão humana rastreável** | Só a qualidade libera ou reprova, sempre com justificativa, nome e horário |
+| **O que resolver primeiro** | Uma fila única com os problemas de todos os domínios, na ordem da perda; sem dono no prazo, sobe para a gestão |
+| **Silêncio não é boa notícia** | Serviço parado e trilha adulterada viram alerta sozinhos; o relatório diz também o que não foi conferido |
 | **Adulteração detectável** | Trilha encadeada por SHA-256; `GET /verify` aponta o registro exato alterado |
 | **Alerta antecipado (Keras)** | Em dados sintéticos, o modelo reconhece a falha de refrigeração com mediana de 36 s antes da regra |
-| **Segurança testada a cada execução** | 65 testes de vazamento: portas, rotas, tokens forjados, entradas hostis, logs e cabeçalhos |
+| **Segurança testada a cada execução** | 70 testes de vazamento: portas, rotas, tokens forjados, entradas hostis, logs e cabeçalhos |
 | **Uma instalação por empresa** | A pilha inteira roda num notebook com 4 GB para o Docker; cada empresa recebe o próprio ambiente |
 
 ### As telas
 
 | | |
 | --- | --- |
-| ![Gráfico da zona com a faixa permitida e o período fora da faixa](docs/imagens/zona-grafico.png) | ![Fila da qualidade com os lotes em quarentena](docs/imagens/quarentena.png) |
-| **Zona:** a faixa permitida e o período fora da faixa | **Quarentena:** a qualidade libera ou reprova, sempre com justificativa |
+| ![Temperatura por frente da operação, com o que está em risco em cada câmara](docs/imagens/torre-excursao-aberta.png) | ![Relatório de falhas por domínio](docs/imagens/relatorio.png) |
+| **Temperatura:** o que está em risco em cada câmara e em cada frente | **Relatório:** as falhas por domínio, e o que não foi conferido |
+| ![Gráfico da zona com a faixa permitida e o período fora da faixa](docs/imagens/zona-grafico.png) | ![Fila da qualidade com os lotes em quarentena](docs/imagens/qualidade.png) |
+| **Zona:** a faixa permitida e o período fora da faixa | **Qualidade:** a equipe libera ou reprova, sempre com justificativa |
 | ![Linha do tempo da excursão, do sensor à decisão](docs/imagens/linha-do-tempo.png) | ![Modo TV: a tela da parede, só leitura e sem login](docs/imagens/modo-tv.png) |
 | **Linha do tempo:** do sensor à decisão, com quem fez o quê e quando | **Modo TV:** a tela da parede, só leitura e sem login |
 | ![Verificação da trilha de auditoria: cadeia íntegra](docs/imagens/auditoria-cadeia-integra.png) | ![Cena da demonstração: o modelo alerta antes da regra abrir a excursão](ml/results/cena-da-demonstracao.png) |
@@ -79,7 +83,7 @@ M45 is the project behind TORRE, a control tower for logistics operations, built
 
 Two scenes are demonstrated. In the yard, every truck has a waiting clock under the Brazilian free-time rule (five hours, then a charge per tonne and hour): TORRE warns before the limit, shows what the wait already cost and suggests which truck should take the free dock; a person approves. In the cold chain, a cold room warms up; telemetry opens an excursion after the configured time out of range; inventory quarantines every lot in the zone; orders using those lots are blocked before shipping; the manager watches it live; quality releases or rejects each lot with a justification; and a SHA-256 hash-chained audit trail makes tampering detectable at the exact record.
 
-- **Services:** Go (yard, telemetry, audit), C# / .NET 10 (inventory, orders), TypeScript / Fastify (panel API), Next.js (panel), Python (sensor simulator), Keras (early-warning model study).
+- **Services:** Go (yard, telemetry, alerts, audit), C# / .NET 10 (inventory, orders), TypeScript / Fastify (panel API), Next.js (panel), Python (sensor simulator), Keras (early-warning model study).
 - **Infrastructure:** PostgreSQL with TimescaleDB, Redpanda (Kafka API), Mosquitto (MQTT), Keycloak (OIDC).
 - **Patterns:** CloudEvents with JSON Schema contracts, transactional outbox, idempotent consumers, dead-letter queue, gRPC between orders and inventory, server-side roles, live updates over SSE.
 - **Runs on a laptop:** the whole stack fits in 4 GB for Docker; every build and test runs in containers; CI runs on GitHub Actions with Trivy, gitleaks and CodeQL.
@@ -123,8 +127,9 @@ A TORRE não tem um sistema por segmento: não existe um serviço de química, o
 | Telemetria de zonas e sensores: faixa, tempo fora da faixa, sensor sem sinal, divergência | No ar | Câmara fria de farma e alimentos, qualquer área com condição controlada |
 | Estoque por lote, validade, posição e depositante, com quarentena | No ar | Galpão próprio, operador logístico, sellers de marketplace |
 | Pedidos: reserva FEFO, bloqueio, reatendimento e expedição | No ar | Expedição de qualquer frente, inclusive entrega de e-commerce |
+| Central de alertas: fila única por prioridade, etapa mais lenta que o normal, serviço parado, relatório de falhas por domínio | No ar | Todas as frentes |
 | Trilha de auditoria encadeada por hash | No ar | Toda decisão humana e todo evento de todas as frentes |
-| Motor de regras de compatibilidade de armazenagem, leitura de ficha de segurança, alertas | Planejada (Fase 2) | Produtos químicos; os alertas servem a todas as frentes |
+| Motor de regras de compatibilidade de armazenagem, leitura de ficha de segurança | Planejada (Fase 2) | Produtos químicos |
 | Canais de venda, frota, previsão de demanda e cruzamento de dados | Planejada (Fase 3) | E-commerce e entrega; a previsão serve a qualquer estoque |
 | Leitura de equipamentos (somente leitura) e detecção de comportamento anormal | Planejada (Fase 4) | Energia, indústria e automação |
 
@@ -171,11 +176,12 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 | 6 | Painel (Next.js) e roteiro da cena completa | Concluída |
 | 7 | Endurecimento, teste de carga e documentação final | Em andamento: teste de carga feito |
 | 8 | Nuvem portável: Kubernetes (Helm) e Terraform para Azure, AWS, Google Cloud e Oracle Cloud | Planejada; nenhum recurso em nuvem foi criado |
-| 9 | Logística: pátio, docas e tempo de espera dos caminhões | Pátio no ar; central de alertas, indústria, distribuição e financeiro a seguir |
+| 9 | Logística: pátio, docas e tempo de espera dos caminhões | Pátio e central de alertas no ar; indústria, distribuição e financeiro a seguir |
 
 **O que já funciona:**
 - os leitores simulados da portaria e das docas publicam por MQTT, cada um com a própria credencial;
 - o pátio conta a espera de cada caminhão, calcula o custo, avisa antes do limite e sugere a doca;
+- a central de alertas junta os problemas de todos os domínios numa fila só, com quem está cuidando, e confere sozinha os serviços e a trilha;
 - os sensores simulados publicam por MQTT;
 - a telemetria grava as leituras e abre e encerra excursões;
 - a telemetria detecta sensor sem sinal e divergência entre sensores;
@@ -185,7 +191,9 @@ A Fase 1 (núcleo do galpão + cadeia fria farma) é construída em etapas. Cada
 - a trilha de auditoria grava cada evento de todos os serviços uma única vez, encadeado por SHA-256, e `GET /verify` aponta o registro exato de uma adulteração;
 - os eventos são publicados no barramento com contrato validado;
 - o painel em <http://localhost:3000> mostra tudo isso ao vivo, com login, perfis conferidos no servidor e cada ação registrada na trilha. Ele tem:
-  - menu lateral com contadores de quarentena e pedidos retidos;
+  - a Torre, com o que resolver primeiro, e o relatório de falhas por domínio, com o que é e o que não é conferido;
+  - uma tela para cada domínio do incidente: Temperatura, Excursões, Quarentena, Pedidos, Qualidade e Auditoria;
+  - na Temperatura, o que está em risco em cada frente: produtos, donos da mercadoria, pedidos, docas e caminhões refrigerados;
   - o fluxo do incidente passo a passo (temperatura, excursão, quarentena, pedidos, qualidade e auditoria), lido do estado atual dos serviços;
   - em cada câmara, um medidor da temperatura contra a faixa e a curva dos últimos 30 minutos com as leituras gravadas;
   - avisos instantâneos quando uma excursão abre, o estoque é bloqueado, um pedido é retido ou a qualidade decide;
@@ -208,6 +216,9 @@ flowchart LR
   MQ --> YARD["yard<br/>Go"]
   YARD -- yard.events.v1 --> K
   K -- situação dos pedidos --> YARD
+  K --> ALE["alerts<br/>Go"]
+  ALE -- alerts.events.v1 --> K
+  ALE -. pergunta se está pronto .-> AUD
   K --> AUD["audit<br/>Go"]
   K --> BFF["bff<br/>Fastify"]
   BFF -- audit.actions.v1 --> K
@@ -223,13 +234,14 @@ flowchart LR
 | `telemetry` | Go 1.27 | Leituras (hypertable TimescaleDB), excursões, `NO_SIGNAL`, divergência, calibração vencida | No ar |
 | `inventory` | C# / .NET 10 | Produtos, lotes, posições, movimentações, quarentena; servidor gRPC de baixa | No ar |
 | `orders` | C# / .NET 10 | Pedidos, reserva FEFO, separação, bloqueio por quarentena, reatendimento, saída por gRPC | No ar |
+| `alerts` | Go 1.27 | Fila única de ocorrências, ordem de prioridade, envio à gestão, etapas lentas, vigia dos serviços, relatório | No ar |
 | `audit` | Go 1.27 | Trilha encadeada por SHA-256 (JSON canônico, RFC 8785), linha do tempo por excursão e `GET /verify` | No ar |
 | `bff` | TypeScript / Fastify | API do painel: login OIDC com PKCE, perfis conferidos no servidor, toda ação na trilha, eventos ao vivo por SSE | No ar |
-| `web` | Next.js 16 (build de produção) | Painel com 9 telas: Torre, Pátio e docas, Permanência, Zona, Lotes, Quarentena, Pedidos, Linha do tempo e Auditoria; modo TV (`/tv`) | No ar |
+| `web` | Next.js 16 (build de produção) | Painel com 13 telas: Torre, Relatório, Temperatura, Zona, Excursões, Linha do tempo, Quarentena, Pedidos, Qualidade, Auditoria, Pátio e docas, Permanência e Lotes; modo TV (`/tv`) | No ar |
 
 **Infraestrutura:**
 - PostgreSQL 18 com TimescaleDB 2.24.0 (`-oss`). Há um banco e dois papéis por serviço, e o TimescaleDB só no banco da telemetria.
-- Redpanda v26.3.2 como barramento compatível com Kafka, com 6 tópicos fixos.
+- Redpanda v26.3.2 como barramento compatível com Kafka, com 7 tópicos fixos.
 - Mosquitto 2.1.4 com credencial por sensor, por leitor e para os painéis do pátio.
 - Keycloak 26.8.4 com os perfis `operator`, `quality` e `manager`.
 
@@ -299,6 +311,11 @@ Outras falhas do simulador:
 | `scripts/sim.sh door-open CF-01` | Pico curto de temperatura: não abre excursão |
 | `scripts/sim.sh sensor-offline cf01-s2` | O sensor para de publicar e vira `NO_SIGNAL` |
 | `scripts/sim.sh sensor-drift cf02-s1` | O sensor deriva e a divergência entre os dois sensores da zona é sinalizada |
+
+### Relatório de falhas
+
+- No painel, em <http://localhost:3000/relatorio>: por domínio, quantas falhas houve, quantas estão abertas, quanto duraram e o que não foi conferido.
+- `scripts/report.sh` leva as mesmas ocorrências para o TensorBoard, em <http://127.0.0.1:6006>. Com `--export-only`, só gera os arquivos em `reports/`.
 
 ### Acesso e parada
 
@@ -381,21 +398,22 @@ Só entram aqui números medidos, com o comando e a máquina.
 
 | Contêiner | Em uso | Limite |
 | --- | --- | --- |
-| keycloak | 539 MiB | 640 MiB |
-| redpanda | 186 MiB | 448 MiB |
-| postgres | 146 MiB | 320 MiB |
-| orders | 128 MiB | 192 MiB |
-| inventory | 112 MiB | 192 MiB |
-| bff | 97 MiB | 160 MiB |
-| web | 81 MiB | 160 MiB |
-| simulator | 46 MiB | 64 MiB |
-| audit | 18 MiB | 48 MiB |
-| yard | 14 MiB | 48 MiB |
-| telemetry | 14 MiB | 64 MiB |
-| mosquitto | 5 MiB | 32 MiB |
-| **Total** | **1385 MiB** | |
+| keycloak | 554 MiB | 640 MiB |
+| redpanda | 203 MiB | 448 MiB |
+| postgres | 173 MiB | 320 MiB |
+| orders | 153 MiB | 192 MiB |
+| inventory | 114 MiB | 192 MiB |
+| bff | 78 MiB | 160 MiB |
+| web | 71 MiB | 160 MiB |
+| simulator | 40 MiB | 64 MiB |
+| audit | 21 MiB | 48 MiB |
+| alerts | 16 MiB | 48 MiB |
+| yard | 13 MiB | 48 MiB |
+| telemetry | 11 MiB | 64 MiB |
+| mosquitto | 4 MiB | 32 MiB |
+| **Total** | **1451 MiB** | |
 
-A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 2688 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
+A soma dos limites de todos os contêineres declarados, com todos os profiles, é de 2736 MiB. O teto do projeto é 3072 MiB ([decisão 0002](docs/decisoes/0002-orcamento-de-memoria.md)). O `scripts/check-compose.sh` confere essa soma a cada execução de teste e no CI.
 
 **Verificação da trilha de auditoria.** A cadeia inteira tinha 10.648 registros depois da suíte de testes. Foram 3 chamadas a `GET /verify`, do contêiner de testes e com a pilha no ar. O próprio serviço mediu 254, 171 e 872 ms.
 
@@ -488,14 +506,14 @@ Os sensores internos, o galpão, os produtos, os depositantes e os pedidos conti
 ├── infra/                PostgreSQL endurecido, tópicos, Mosquitto, Keycloak, migrações
 ├── seed/                 gerador e dados do galpão fictício
 ├── services/
-│   ├── go/               telemetry e audit
+│   ├── go/               telemetry, yard, alerts e audit
 │   ├── dotnet/           inventory e orders
 │   ├── bff/              API do painel (TypeScript, Fastify)
 │   ├── web/              painel (Next.js)
 │   └── simulator/        sensores e falhas
 ├── ml/                   modelo de alerta antecipado (Keras), relatório e registros do TensorBoard
 ├── tests/                executor pytest: estáticos, infraestrutura, aceite, segurança, navegador
-├── scripts/              check-env, up, down, test, reset, sim, demo, load, train, tensorboard (bash 3.2)
+├── scripts/              check-env, up, down, test, reset, sim, demo, load, train, report, tensorboard (bash 3.2)
 └── docs/                 plano, progresso, ameaças e decisões
 ```
 

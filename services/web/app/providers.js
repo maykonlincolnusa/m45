@@ -14,7 +14,7 @@ const DOMAIN_EVENTS = [
   'torre.inventory.quarantine.decided.v1', 'torre.inventory.shipment.flagged.v1', 'torre.inventory.movement.recorded.v1',
   'torre.orders.order.status.changed.v1', 'torre.orders.order.reallocated.v1', 'torre.yard.visit.status.changed.v1',
   'torre.yard.wait.alerted.v1', 'torre.yard.dock.suggested.v1', 'torre.yard.suggestion.decided.v1', 'torre.yard.dock.status.changed.v1',
-  'torre.audit.user.action.v1', 'torre.dlq.message.v1',
+  'torre.alerts.occurrence.changed.v1', 'torre.audit.user.action.v1', 'torre.dlq.message.v1',
 ];
 const STALE_AFTER_MS = 35_000;
 
